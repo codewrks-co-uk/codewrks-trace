@@ -6,7 +6,7 @@ CODEWRKS Trace wraps developer-controlled MCP connections explicitly. It **never
 
 Before testing with any live MCP client:
 1. **Back up** the client's config file first (e.g., `cp <config> <config>.bak`).
-2. **Wrap one server entry** using the local compiled CLI (`node "/Users/lukemawdsley/codewrks technology development /repositories/codewrks-trace/dist/cli.js"`) or `npx -y @codewrks/trace` once published.
+2. **Wrap one server entry** using the local compiled CLI (`node "/absolute/path/to/codewrks-trace/dist/cli.js"`) or `npx -y @codewrks/trace` once published.
 3. **Revert cleanly** when finished: `mv <config>.bak <config>` and restart the client.
 
 > **Security Note:** Keep `--capture-payloads` disabled unless actively debugging request/response bodies. By default, CODEWRKS Trace operates in metadata-only mode with automatic secret redaction.

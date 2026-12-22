@@ -15,7 +15,7 @@ final class TraceAppDelegate: NSObject, NSApplicationDelegate {
     private var isStopping = false
     private var hasCompletedInitialOpen = false
 
-    private let repoPath = "/Users/lukemawdsley/codewrks technology development /repositories/codewrks-trace"
+    private let repoPath = (Bundle.main.object(forInfoDictionaryKey: "CWTraceRepoPath") as? String) ?? ""
     private var cliPath: String { "\(repoPath)/dist/cli.js" }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

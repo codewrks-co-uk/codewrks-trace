@@ -7,7 +7,7 @@ import { ObservabilityEngine } from '../dist/observability/store.js';
 import { HttpProxy } from '../dist/proxy/http-proxy.js';
 import { DashboardServer } from '../dist/server/dashboard-server.js';
 
-const LMS = '/Users/lukemawdsley/.lmstudio/bin/lms';
+const LMS = process.env.LMS_BIN ?? `${process.env.HOME}/.lmstudio/bin/lms`;
 const OPENCODE = '/opt/homebrew/bin/opencode';
 const LMS_PORT = 14321;
 

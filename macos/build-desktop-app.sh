@@ -5,13 +5,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 APP_NAME="CODEWRKS Trace.app"
-DESKTOP_APP="/Users/lukemawdsley/Desktop/$APP_NAME"
+OUT_DIR="${TRACE_APP_DIR:-$HOME/Desktop}"
+DESKTOP_APP="$OUT_DIR/$APP_NAME"
 CONTENTS_DIR="$DESKTOP_APP/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RES_DIR="$CONTENTS_DIR/Resources"
 
-LOGO_DARK="/Users/lukemawdsley/.gemini/antigravity/skills/codewrks-reporting/assets/monolith-avatar-dark.png"
-LOGO_TRANSPARENT="/Users/lukemawdsley/.gemini/antigravity/skills/codewrks-reporting/assets/monolith-emblem-transparent.png"
+LOGO_DARK="$SCRIPT_DIR/assets/monolith-avatar-dark.png"
+LOGO_TRANSPARENT="$SCRIPT_DIR/assets/monolith-emblem-transparent.png"
 
 rm -rf "$DESKTOP_APP"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
@@ -62,6 +63,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'EOF'
   <string>0.1.0</string>
   <key>CFBundleVersion</key>
   <string>1</string>
+  <key>CWTraceRepoPath</key>
+  <string>__REPO_DIR__</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSMultipleInstancesProhibited</key>
@@ -73,6 +76,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'EOF'
 </dict>
 </plist>
 EOF
+
+sed -i '' "s|__REPO_DIR__|$REPO_DIR|" "$CONTENTS_DIR/Info.plist"
 
 # 3. Compile native Apple Silicon AppKit binary
 /usr/bin/swiftc \
