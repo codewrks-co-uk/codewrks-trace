@@ -229,7 +229,8 @@ test('DashboardServer supports single-use launch cookie handoff, CSRF header enf
     assert.equal(exchangeRes.status, 302);
     assert.equal(exchangeRes.headers.get('location'), '/');
     const setCookie = exchangeRes.headers.get('set-cookie') ?? '';
-    assert.match(setCookie, /cw_trace_auth=/);
+    assert.match(setCookie, new RegExp(`cw_trace_sid_${info.port}=`));
+    assert.doesNotMatch(setCookie, new RegExp(info.token));
     assert.match(setCookie, /HttpOnly/);
     assert.match(setCookie, /SameSite=Strict/);
     const cookieHeader = setCookie.split(';')[0] ?? '';
@@ -320,4 +321,81 @@ test('CLI demo --desktop-ipc emits READY/LAUNCH_URL without printing tokens and 
     child.on('exit', (code) => resolve(code));
   });
   assert.equal(exitCode, 0);
+});
+
+function rawGet(port: number, pathName: string, headers: Record<string, string>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathName, method: 'GET', headers, setHost: false }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('Hardening: host validation, cross-port cookie isolation, WS origin, expiry & revocation', async () => {
+  const mk = async () => {
+    const d = new DashboardServer({ engine: new ObservabilityEngine({ transport: 'stdio' }), port: 0, onShutdownRequest: () => {} });
+    return { d, info: await d.start() };
+  };
+  const A = await mk();
+  const B = await mk();
+  try {
+    // DNS rebinding: wrong Host rejected even with valid bearer token
+    assert.equal(await rawGet(A.info.port, '/healthz', { Host: 'evil.example' }), 403);
+    assert.equal(await rawGet(A.info.port, '/healthz', { Host: '127.0.0.1:1' }), 403);
+    assert.equal(await rawGet(A.info.port, '/healthz', { Host: `127.0.0.1:${A.info.port}` }), 200);
+
+    // Origin without port no longer bypasses the port check
+    const noPort = await fetch(`http://127.0.0.1:${A.info.port}/healthz`, { headers: { Origin: 'http://127.0.0.1' } });
+    assert.equal(noPort.status, 403);
+
+    // Session A cookie: opaque id, never contains either token, named per port
+    const exA = await fetch(A.d.issueLaunchUrl(), { redirect: 'manual' });
+    const setCookie = exA.headers.get('set-cookie') ?? '';
+    assert.doesNotMatch(setCookie, new RegExp(A.info.token));
+    assert.match(setCookie, /Max-Age=\d+/);
+    const cookieA = setCookie.split(';')[0] ?? '';
+
+    // Cookie presented to a different Trace session (same host, other port) is useless
+    const crossPort = await fetch(`http://127.0.0.1:${B.info.port}/api/snapshot`, { headers: { Cookie: cookieA } });
+    assert.equal(crossPort.status, 401);
+    // Even renamed to B's cookie name, A's session id is unknown to B
+    const renamed = cookieA.replace(`cw_trace_sid_${A.info.port}`, `cw_trace_sid_${B.info.port}`);
+    assert.equal((await fetch(`http://127.0.0.1:${B.info.port}/api/snapshot`, { headers: { Cookie: renamed } })).status, 401);
+
+    // WebSocket: cookie without Origin rejected; with foreign origin rejected; with correct origin accepted
+    const wsTry = (headers: Record<string, string>) =>
+      new Promise<'open' | 'rejected'>((resolve) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${A.info.port}/ws`, { headers });
+        ws.on('open', () => { ws.close(); resolve('open'); });
+        ws.on('error', () => resolve('rejected'));
+        ws.on('unexpected-response', () => resolve('rejected'));
+      });
+    assert.equal(await wsTry({ Cookie: cookieA }), 'rejected');
+    assert.equal(await wsTry({ Cookie: cookieA, Origin: 'https://evil.example' }), 'rejected');
+    assert.equal(await wsTry({ Cookie: cookieA, Origin: `http://127.0.0.1:${B.info.port}` }), 'rejected');
+    assert.equal(await wsTry({ Cookie: cookieA, Origin: `http://127.0.0.1:${A.info.port}` }), 'open');
+
+    // Logout revokes the session immediately
+    const out = await fetch(`http://127.0.0.1:${A.info.port}/api/logout`, { method: 'POST', headers: { Cookie: cookieA, 'X-Requested-With': 'codewrks-trace' } });
+    assert.equal(out.status, 200);
+    assert.equal((await fetch(`http://127.0.0.1:${A.info.port}/api/snapshot`, { headers: { Cookie: cookieA } })).status, 401);
+
+    // Launch code expiry
+    const shortUrl = A.d.issueLaunchUrl(1);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal((await fetch(shortUrl, { redirect: 'manual' })).status, 401);
+
+    // Server stop revokes sessions
+    const exB = await fetch(B.d.issueLaunchUrl(), { redirect: 'manual' });
+    assert.equal(exB.status, 302);
+    B.d.revokeAllSessions();
+    const cookieB = (exB.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    assert.equal((await fetch(`http://127.0.0.1:${B.info.port}/api/snapshot`, { headers: { Cookie: cookieB } })).status, 401);
+  } finally {
+    await A.d.stop();
+    await B.d.stop();
+  }
 });

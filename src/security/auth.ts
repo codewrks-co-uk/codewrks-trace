@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
-export const SESSION_COOKIE_NAME = 'cw_trace_auth';
+/**
+ * Browsers scope cookies by host, NOT port, so every loopback service shares the cookie jar.
+ * The cookie therefore (a) carries an opaque, revocable, server-side session id (never the master
+ * token), and (b) is named per port so concurrent Trace sessions never read each other's cookie.
+ */
+export function sessionCookieName(port: number): string {
+  return `cw_trace_sid_${port}`;
+}
 
 export function generateSessionToken(): string {
   return crypto.randomBytes(32).toString('hex');
@@ -23,7 +30,11 @@ export function parseCookieValue(cookieHeader: string | undefined, name: string)
     if (eq === -1) continue;
     const k = part.slice(0, eq).trim();
     if (k === name) {
-      return decodeURIComponent(part.slice(eq + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      } catch {
+        return undefined;
+      }
     }
   }
   return undefined;
@@ -43,9 +54,18 @@ export function extractBearerOrQueryToken(req: IncomingMessage): string | undefi
       // ignore malformed URL
     }
   }
-  const cookieTok = parseCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
-  if (cookieTok) return cookieTok;
   return undefined;
+}
+
+export function extractSessionCookie(req: IncomingMessage, port: number): string | undefined {
+  return parseCookieValue(req.headers.cookie, sessionCookieName(port));
+}
+
+/** DNS-rebinding defence: Host must be a loopback name with the exact bound port. */
+export function isAllowedHost(host: string | undefined, port: number): boolean {
+  if (!host) return false;
+  const m = /^(127\.0\.0\.1|localhost|\[::1\]):(\d+)$/i.exec(host.trim());
+  return Boolean(m && Number(m[2]) === port);
 }
 
 export function isAllowedLoopbackOrigin(origin: string | undefined, expectedPort?: number): boolean {
@@ -59,8 +79,9 @@ export function isAllowedLoopbackOrigin(origin: string | undefined, expectedPort
       parsed.hostname === '::1';
     if (!isLoopbackHost) return false;
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    if (expectedPort !== undefined && parsed.port && Number(parsed.port) !== expectedPort) {
-      return false;
+    if (expectedPort !== undefined) {
+      const effective = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+      if (effective !== expectedPort) return false;
     }
     return true;
   } catch {

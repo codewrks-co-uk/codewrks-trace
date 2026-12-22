@@ -21,7 +21,6 @@ final class TraceAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMainMenu()
         setupWindow()
-        cleanupExistingTraceOnPort(4319)
         startTraceServer()
     }
 
@@ -83,54 +82,6 @@ final class TraceAppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
-    private func cleanupExistingTraceOnPort(_ port: Int) {
-        let lsof = Process()
-        lsof.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        lsof.arguments = ["-nP", "-tiTCP:\(port)", "-sTCP:LISTEN"]
-        let out = Pipe()
-        lsof.standardOutput = out
-        lsof.standardError = Pipe()
-        do {
-            try lsof.run()
-            lsof.waitUntilExit()
-        } catch {
-            return
-        }
-
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        guard let pidText = String(data: data, encoding: .utf8) else { return }
-        let pids = pidText
-            .split(whereSeparator: \.isNewline)
-            .compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
-
-        for pid in pids where pid != getpid() {
-            if isConfirmedTraceProcess(pid: pid) {
-                kill(pid, SIGTERM)
-                for _ in 0..<20 {
-                    if kill(pid, 0) != 0 { break }
-                    usleep(100_000)
-                }
-            }
-        }
-    }
-
-    private func isConfirmedTraceProcess(pid: Int32) -> Bool {
-        let ps = Process()
-        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
-        ps.arguments = ["-p", "\(pid)", "-o", "command="]
-        let out = Pipe()
-        ps.standardOutput = out
-        ps.standardError = Pipe()
-        do {
-            try ps.run()
-            ps.waitUntilExit()
-        } catch {
-            return false
-        }
-        let cmd = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return cmd.contains("codewrks-trace") && cmd.contains("cli.js")
-    }
-
     private func isPortOccupied(_ port: Int) -> Bool {
         let lsof = Process()
         lsof.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
@@ -163,7 +114,7 @@ final class TraceAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // If port 4319 is occupied by a non-Trace process, safely use an ephemeral port (0)
+        // Never terminate any other process (including other Trace sessions): if 4319 is busy, use an OS-assigned free port
         let targetPort = isPortOccupied(4319) ? 0 : 4319
 
         let proc = Process()

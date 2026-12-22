@@ -5,8 +5,10 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ObservabilityEngine } from '../observability/store.js';
 import {
-  SESSION_COOKIE_NAME,
   extractBearerOrQueryToken,
+  extractSessionCookie,
+  isAllowedHost,
+  sessionCookieName,
   generateSessionToken,
   isAllowedLoopbackOrigin,
   verifySessionToken,
@@ -42,6 +44,27 @@ export class DashboardServer {
   private clients = new Set<WebSocket>();
   /** Ephemeral single-use launch codes -> expiry epoch ms (prevents tokens in logs, terminal, or URL bar) */
   private launchCodes = new Map<string, number>();
+  /** Opaque browser session ids -> expiry epoch ms (revocable; never equal to the master token) */
+  private browserSessions = new Map<string, number>();
+  private static readonly SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+  private hasValidBrowserSession(req: IncomingMessage): boolean {
+    const sid = extractSessionCookie(req, this.boundPort);
+    if (!sid) return false;
+    const exp = this.browserSessions.get(sid);
+    if (!exp) return false;
+    if (exp < Date.now()) {
+      this.browserSessions.delete(sid);
+      return false;
+    }
+    return true;
+  }
+
+  /** Revokes every cookie session and outstanding launch code. */
+  revokeAllSessions(): void {
+    this.browserSessions.clear();
+    this.launchCodes.clear();
+  }
 
   constructor(options: DashboardServerOptions) {
     this.engine = options.engine;
@@ -84,13 +107,16 @@ export class DashboardServer {
 
       server.on('upgrade', (req, socket, head) => {
         const origin = req.headers.origin;
-        if (!isAllowedLoopbackOrigin(origin, this.boundPort)) {
+        if (!isAllowedHost(req.headers.host, this.boundPort) || !isAllowedLoopbackOrigin(origin, this.boundPort)) {
           socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
           socket.destroy();
           return;
         }
         const provided = extractBearerOrQueryToken(req);
-        if (!verifySessionToken(provided, this.token)) {
+        const tokenOk = verifySessionToken(provided, this.token);
+        // Cookie sessions require an explicit matching Origin (cross-site WebSocket hijacking defence)
+        const cookieOk = !tokenOk && Boolean(origin) && this.hasValidBrowserSession(req);
+        if (!tokenOk && !cookieOk) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
           return;
@@ -154,6 +180,7 @@ export class DashboardServer {
   }
 
   async stop(): Promise<void> {
+    this.revokeAllSessions();
     for (const ws of this.clients) {
       try {
         ws.close(1000, 'Server shutting down');
@@ -202,6 +229,11 @@ export class DashboardServer {
     this.setSecurityHeaders(res);
 
     const origin = req.headers.origin;
+    if (!isAllowedHost(req.headers.host, this.boundPort)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Forbidden host' }));
+      return;
+    }
     if (!isAllowedLoopbackOrigin(origin, this.boundPort)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Forbidden origin' }));
@@ -228,8 +260,10 @@ export class DashboardServer {
         res.end('Launch link expired or already used. Re-open from CODEWRKS Trace.app.');
         return;
       }
+      const sid = crypto.randomBytes(32).toString('hex');
+      this.browserSessions.set(sid, Date.now() + DashboardServer.SESSION_TTL_MS);
       res.writeHead(302, {
-        'Set-Cookie': `${SESSION_COOKIE_NAME}=${encodeURIComponent(this.token)}; HttpOnly; SameSite=Strict; Path=/`,
+        'Set-Cookie': `${sessionCookieName(this.boundPort)}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${DashboardServer.SESSION_TTL_MS / 1000}`,
         Location: '/',
       });
       res.end();
@@ -238,7 +272,7 @@ export class DashboardServer {
 
     if (pathname.startsWith('/api/')) {
       const provided = extractBearerOrQueryToken(req);
-      if (!verifySessionToken(provided, this.token)) {
+      if (!verifySessionToken(provided, this.token) && !this.hasValidBrowserSession(req)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Unauthorized: invalid or missing session token' }));
         return;
@@ -279,6 +313,16 @@ export class DashboardServer {
     if (req.method === 'POST' && pathname === '/api/clear') {
       this.engine.clear();
       res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/logout') {
+      this.revokeAllSessions();
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Set-Cookie': `${sessionCookieName(this.boundPort)}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`,
+      });
       res.end(JSON.stringify({ ok: true }));
       return;
     }
