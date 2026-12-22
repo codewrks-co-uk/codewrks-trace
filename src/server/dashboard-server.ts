@@ -1,0 +1,282 @@
+import fs from 'node:fs';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import path from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import type { ObservabilityEngine } from '../observability/store.js';
+import {
+  extractBearerOrQueryToken,
+  generateSessionToken,
+  isAllowedLoopbackOrigin,
+  verifySessionToken,
+} from '../security/auth.js';
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+export interface DashboardServerOptions {
+  engine: ObservabilityEngine;
+  port?: number;
+  uiDir?: string;
+  token?: string;
+}
+
+export class DashboardServer {
+  private readonly engine: ObservabilityEngine;
+  private readonly requestedPort: number;
+  private readonly uiDir: string;
+  readonly token: string;
+  private server: http.Server | null = null;
+  private wss: WebSocketServer | null = null;
+  private boundPort = 0;
+  private clients = new Set<WebSocket>();
+
+  constructor(options: DashboardServerOptions) {
+    this.engine = options.engine;
+    this.requestedPort = options.port ?? 4319;
+    this.token = options.token ?? generateSessionToken();
+    this.uiDir =
+      options.uiDir ?? path.resolve(import.meta.dirname, '..', 'ui');
+  }
+
+  async start(): Promise<{ host: string; port: number; url: string; token: string }> {
+    return new Promise((resolve, reject) => {
+      const server = http.createServer((req, res) => {
+        this.handleHttp(req, res);
+      });
+      this.server = server;
+
+      const wss = new WebSocketServer({
+        noServer: true,
+        maxPayload: 1024 * 1024,
+      });
+      this.wss = wss;
+
+      server.on('upgrade', (req, socket, head) => {
+        const origin = req.headers.origin;
+        if (!isAllowedLoopbackOrigin(origin, this.boundPort)) {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        const provided = extractBearerOrQueryToken(req);
+        if (!verifySessionToken(provided, this.token)) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        const reqPath = (req.url ?? '/').split('?')[0];
+        if (reqPath !== '/ws') {
+          socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          this.clients.add(ws);
+          ws.on('close', () => this.clients.delete(ws));
+          ws.on('error', () => this.clients.delete(ws));
+          try {
+            ws.send(JSON.stringify({ type: 'snapshot', data: this.engine.getSnapshot() }));
+          } catch {
+            // ignore
+          }
+        });
+      });
+
+      this.engine.on('event', (event) => {
+        this.broadcast({ type: 'event', data: event });
+      });
+      this.engine.on('update', (summary) => {
+        this.broadcast({
+          type: 'summary',
+          data: {
+            summary,
+            tools: this.engine.getTools(),
+            opportunities: this.engine.getSnapshot().opportunities,
+          },
+        });
+      });
+      this.engine.on('clear', () => {
+        this.broadcast({ type: 'snapshot', data: this.engine.getSnapshot() });
+      });
+
+      server.on('error', (err) => reject(err));
+      server.listen(this.requestedPort, '127.0.0.1', () => {
+        const addr = server.address();
+        this.boundPort = typeof addr === 'object' && addr ? addr.port : this.requestedPort;
+        resolve({
+          host: '127.0.0.1',
+          port: this.boundPort,
+          url: `http://127.0.0.1:${this.boundPort}/?token=${this.token}`,
+          token: this.token,
+        });
+      });
+    });
+  }
+
+  async stop(): Promise<void> {
+    for (const ws of this.clients) {
+      try {
+        ws.close(1000, 'Server shutting down');
+      } catch {
+        // ignore
+      }
+    }
+    this.clients.clear();
+    if (this.wss) {
+      this.wss.close();
+      this.wss = null;
+    }
+    if (this.server) {
+      const srv = this.server;
+      this.server = null;
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }
+
+  private broadcast(payload: unknown): void {
+    if (this.clients.size === 0) return;
+    const text = JSON.stringify(payload);
+    for (const ws of this.clients) {
+      if (ws.readyState === ws.OPEN) {
+        try {
+          ws.send(text);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  private setSecurityHeaders(res: ServerResponse): void {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data:;",
+    );
+  }
+
+  private handleHttp(req: IncomingMessage, res: ServerResponse): void {
+    this.setSecurityHeaders(res);
+
+    const origin = req.headers.origin;
+    if (!isAllowedLoopbackOrigin(origin, this.boundPort)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Forbidden origin' }));
+      return;
+    }
+
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const pathname = url.pathname;
+
+    if (pathname.startsWith('/api/')) {
+      const provided = extractBearerOrQueryToken(req);
+      if (!verifySessionToken(provided, this.token)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Unauthorized: invalid or missing session token' }));
+        return;
+      }
+      this.handleApi(req, res, pathname);
+      return;
+    }
+
+    this.serveStatic(res, pathname);
+  }
+
+  private handleApi(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    if (req.method === 'GET' && pathname === '/api/snapshot') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(this.engine.getSnapshot()));
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/export.jsonl') {
+      const jsonl = this.engine.exportJsonl();
+      res.writeHead(200, {
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Content-Disposition': `attachment; filename="codewrks-trace-${this.engine.sessionId}.jsonl"`,
+      });
+      res.end(jsonl);
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/clear') {
+      this.engine.clear();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/settings') {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      req.on('data', (c: Buffer) => {
+        total += c.length;
+        if (total <= 16384) chunks.push(c);
+      });
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+          const patch: Parameters<ObservabilityEngine['updateConfig']>[0] = {};
+          if (typeof body.capturePayloads === 'boolean') patch.capturePayloads = body.capturePayloads;
+          if (typeof body.redactSecrets === 'boolean') patch.redactSecrets = body.redactSecrets;
+          if (typeof body.contextWindowTokens === 'number' && Number.isFinite(body.contextWindowTokens)) {
+            patch.contextWindowTokens = body.contextWindowTokens;
+          }
+          if (typeof body.oversizedResponseBytes === 'number' && Number.isFinite(body.oversizedResponseBytes)) {
+            patch.oversizedResponseBytes = body.oversizedResponseBytes;
+          }
+          if (typeof body.slowToolMs === 'number' && Number.isFinite(body.slowToolMs)) {
+            patch.slowToolMs = body.slowToolMs;
+          }
+          const updated = this.engine.updateConfig(patch);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ config: updated, snapshot: this.engine.getSnapshot() }));
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Invalid settings payload' }));
+        }
+      });
+      return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Not found' }));
+  }
+
+  private serveStatic(res: ServerResponse, pathname: string): void {
+    const safePath = pathname === '/' ? '/index.html' : pathname;
+    const resolved = path.resolve(this.uiDir, `.${safePath}`);
+    if (!resolved.startsWith(this.uiDir)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+
+    let targetFile = resolved;
+    if (!fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+      targetFile = path.join(this.uiDir, 'index.html');
+    }
+
+    if (!fs.existsSync(targetFile)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(
+        '<!doctype html><html><body style="background:#0c0d0f;color:#e4e4e7;font-family:monospace;padding:24px;"><h2>CODEWRKS Trace</h2><p>UI bundle not found. Run <code>npm run build:ui</code>.</p></body></html>',
+      );
+      return;
+    }
+
+    const ext = path.extname(targetFile).toLowerCase();
+    const mime = MIME_TYPES[ext] ?? 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': mime });
+    fs.createReadStream(targetFile).pipe(res);
+  }
+}

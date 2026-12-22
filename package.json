@@ -1,0 +1,73 @@
+{
+  "name": "@codewrks/trace",
+  "version": "0.1.0",
+  "description": "Local-first MCP observability, latency profiling, and AI context intelligence proxy for developer-controlled Model Context Protocol connections.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Luke Mawdsley trading as CODEWRKS Technologies <info@codewrks.co.uk> (https://codewrks.co.uk)",
+  "homepage": "https://github.com/codewrks-co-uk/codewrks-trace#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codewrks-co-uk/codewrks-trace.git"
+  },
+  "bugs": {
+    "url": "https://github.com/codewrks-co-uk/codewrks-trace/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "observability",
+    "debugging",
+    "tokens",
+    "context-window",
+    "performance",
+    "ai-tools",
+    "cli",
+    "local-first"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "codewrks-trace": "./dist/cli.js",
+    "cw-trace": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "build:core": "tsc -p tsconfig.json",
+    "build:ui": "vite build",
+    "build": "npm run build:core && npm run build:ui",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "test": "npm run build:core && node --test tests/*.test.ts",
+    "test:unit": "tsx --test tests/*.test.ts",
+    "bench": "tsx tests/benchmark.ts",
+    "check:pack": "npm pack --dry-run --cache ./.npm-cache"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.5.14",
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}

@@ -1,0 +1,192 @@
+# MCP Client Configuration Examples
+
+CODEWRKS Trace wraps developer-controlled MCP connections explicitly. It **never** modifies your existing MCP client configuration files automatically.
+
+> **Security Note:** Keep `--capture-payloads` disabled unless actively debugging request/response bodies. By default, CODEWRKS Trace operates in metadata-only mode with automatic secret redaction.
+
+---
+
+## 1. Antigravity
+
+File: `~/.gemini/config/mcp_config.json`
+
+### Local `stdio` server wrapped with CODEWRKS Trace
+```json
+{
+  "mcpServers": {
+    "filesystem-traced": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@codewrks/trace",
+        "stdio",
+        "--port",
+        "4319",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/path/to/workspace"
+      ]
+    }
+  }
+}
+```
+
+### Remote Streamable HTTP server via local Trace HTTP proxy
+Start the proxy:
+```bash
+npx -y @codewrks/trace http --target https://mcp.example.com/mcp --listen 4320 --port 4319
+```
+Then point Antigravity's `serverUrl` to the local proxy:
+```json
+{
+  "mcpServers": {
+    "remote-traced": {
+      "serverUrl": "http://127.0.0.1:4320/mcp"
+    }
+  }
+}
+```
+
+---
+
+## 2. OpenCode
+
+File: `~/.config/opencode/opencode.json` (or `./opencode.json` in project root)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "git-traced": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@codewrks/trace",
+          "stdio",
+          "--port",
+          "4319",
+          "--",
+          "uvx",
+          "mcp-server-git"
+        ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## 3. LM Studio
+
+File: `~/.lmstudio/mcp.json` (macOS/Linux) or `%USERPROFILE%\.lmstudio\mcp.json` (Windows)
+
+```json
+{
+  "mcpServers": {
+    "filesystem-traced": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@codewrks/trace",
+        "stdio",
+        "--port",
+        "4319",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/path/to/projects"
+      ]
+    }
+  }
+}
+```
+
+---
+
+## 4. Claude Desktop
+
+File:
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "sqlite-traced": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@codewrks/trace",
+        "stdio",
+        "--port",
+        "4319",
+        "--",
+        "uvx",
+        "mcp-server-sqlite",
+        "--db-path",
+        "/path/to/local.db"
+      ]
+    }
+  }
+}
+```
+
+---
+
+## 5. Cursor
+
+File: `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (project)
+
+```json
+{
+  "mcpServers": {
+    "workspace-traced": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@codewrks/trace",
+        "stdio",
+        "--port",
+        "4319",
+        "--",
+        "node",
+        "/path/to/your-mcp-server.js"
+      ]
+    }
+  }
+}
+```
+
+---
+
+## 6. Cline (VS Code Extension)
+
+File: `~/.cline/data/settings/cline_mcp_settings.json`
+
+```json
+{
+  "mcpServers": {
+    "custom-traced": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@codewrks/trace",
+        "stdio",
+        "--port",
+        "4319",
+        "--",
+        "node",
+        "/path/to/your-mcp-server.js"
+      ],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
