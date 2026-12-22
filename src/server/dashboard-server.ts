@@ -92,13 +92,15 @@ export class DashboardServer {
       this.engine.on('event', (event) => {
         this.broadcast({ type: 'event', data: event });
       });
-      this.engine.on('update', (summary) => {
+      this.engine.on('update', () => {
+        const snap = this.engine.getSnapshot();
         this.broadcast({
           type: 'summary',
           data: {
-            summary,
-            tools: this.engine.getTools(),
-            opportunities: this.engine.getSnapshot().opportunities,
+            summary: snap.summary,
+            tools: snap.tools,
+            repeatedGroups: snap.repeatedGroups,
+            opportunities: snap.opportunities,
           },
         });
       });

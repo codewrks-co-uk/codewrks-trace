@@ -55,6 +55,7 @@ export interface TraceEvent {
   resourceUri?: string;
   promptName?: string;
   jsonRpcId?: string | number | null;
+  requestFingerprint?: string;
   status: EventStatus;
   errorCode?: number;
   errorMessage?: string;
@@ -77,6 +78,28 @@ export interface TraceEvent {
   responsePayload?: unknown;
   payloadCaptured: boolean;
   redactedFieldsCount: number;
+}
+
+export interface RepeatedRequestOccurrence {
+  eventId: string;
+  seq: number;
+  timestampIso: string;
+  status: EventStatus;
+  durationMs?: number;
+  totalBytes: number;
+  estimatedTokens: number;
+}
+
+export interface RepeatedRequestGroup {
+  fingerprint: string;
+  shortHash: string;
+  method: string;
+  toolName?: string;
+  totalOccurrences: number;
+  redundantCalls: number;
+  estimatedTotalTokens: number;
+  potentialAvoidableTokens: number;
+  occurrences: RepeatedRequestOccurrence[];
 }
 
 export interface ToolSchemaInfo {
@@ -123,11 +146,23 @@ export interface SessionSummary {
   avgLatencyMs: number;
   p95LatencyMs: number;
   totalMeasuredBytes: number;
+  /** Client-to-server observed MCP wire token estimate */
   estimatedInputTokens: number;
+  /** Server-to-client observed MCP wire token estimate */
   estimatedOutputTokens: number;
+  /** Total observed MCP wire traffic token estimate (input + output) */
+  observedTrafficTokens: number;
+  /**Observed execution traffic excluding schema-discovery responses (tools/list, server/discover) */
+  nonSchemaTrafficTokens: number;
+  /** Static advertised tool schema footprint from latest tools/list or server/discover */
   estimatedSchemaTokens: number;
+  /** Deduplicated cumulative session token estimate (advertised schemas + non-discovery traffic; never double-counts tools/list) */
   estimatedTotalTokens: number;
+  /** Potentially avoidable tokens across redundant repeated identical requests */
+  potentialAvoidableTokens: number;
+  /** Configured target context budget for comparison (not live model context occupancy) */
   contextWindowTokens: number;
+  /** Deduplicated cumulative session estimate as % of configured context budget */
   estimatedContextPercent: number;
   capturePayloads: boolean;
   redactSecrets: boolean;
@@ -151,6 +186,7 @@ export interface SessionSnapshot {
   summary: SessionSummary;
   events: TraceEvent[];
   tools: ToolSchemaInfo[];
+  repeatedGroups: RepeatedRequestGroup[];
   opportunities: ContextOpportunity[];
   config: TraceConfig;
 }

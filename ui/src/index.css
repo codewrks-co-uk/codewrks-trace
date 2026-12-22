@@ -9,8 +9,9 @@
     --cw-surface: #12151c;
     --cw-elevated: #181c25;
     --cw-selected: #1f2430;
-    --cw-border: #222733;
-    --cw-border-strong: #2f3646;
+    --cw-border: #1e232e;
+    --cw-hairline: #1b202a;
+    --cw-border-strong: #2b3242;
     --cw-text: #f4f5f7;
     --cw-text-secondary: #9ca3af;
     --cw-text-muted: #6b7280;
@@ -25,13 +26,18 @@
     --cw-surface: #ffffff;
     --cw-elevated: #f3f4f7;
     --cw-selected: #e5e8ef;
-    --cw-border: #e1e4ec;
+    --cw-border: #e2e5ed;
+    --cw-hairline: #e6e9f0;
     --cw-border-strong: #cbd0dc;
     --cw-text: #0b0d13;
     --cw-text-secondary: #4b5563;
     --cw-text-muted: #6b7280;
     --cw-accent-bg: #111318;
     --cw-accent-fg: #ffffff;
+  }
+
+  *, ::before, ::after {
+    border-color: var(--cw-border);
   }
 
   body {
@@ -63,7 +69,14 @@
 .cw-elevated { background-color: var(--cw-elevated); }
 .cw-selected { background-color: var(--cw-selected); }
 .cw-border { border-color: var(--cw-border); }
+.cw-hairline { border-color: var(--cw-hairline); }
 .cw-border-strong { border-color: var(--cw-border-strong); }
+
+/* Subtle theme-aware charcoal hairlines for all table & grid dividers (CODEWRKS One standard) */
+.cw-divide > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--cw-hairline) !important;
+}
+
 .cw-text { color: var(--cw-text); }
 .cw-text-2 { color: var(--cw-text-secondary); }
 .cw-text-muted { color: var(--cw-text-muted); }

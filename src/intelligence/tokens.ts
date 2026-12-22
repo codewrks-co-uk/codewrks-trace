@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
-import type { ContextOpportunity, TokenEstimate, ToolSchemaInfo, TraceEvent } from '../types.js';
+import type {
+  ContextOpportunity,
+  RepeatedRequestGroup,
+  TokenEstimate,
+  ToolSchemaInfo,
+  TraceEvent,
+} from '../types.js';
 
 export const CONTEXT_WINDOW_PRESETS: ReadonlyArray<{ label: string; tokens: number }> = [
   { label: '8K', tokens: 8192 },
@@ -34,8 +40,6 @@ export function parseContextWindowInput(raw: string | undefined): number {
 /**
  * Deterministic, zero-dependency token estimation heuristic.
  * Clearly marked as an estimate (`isEstimate: true`).
- * Structural JSON punctuation and short keys tokenize denser (~3.2 chars/token)
- * than natural language prose (~4.0 chars/token).
  */
 export function estimateTokens(input: unknown): TokenEstimate {
   if (input === undefined || input === null) {
@@ -64,15 +68,7 @@ export function estimateTokens(input: unknown): TokenEstimate {
   let structuralCount = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    if (
-      c === 123 || // {
-      c === 125 || // }
-      c === 91 ||  // [
-      c === 93 ||  // ]
-      c === 58 ||  // :
-      c === 44 ||  // ,
-      c === 34     // "
-    ) {
+    if (c === 123 || c === 125 || c === 91 || c === 93 || c === 58 || c === 44 || c === 34) {
       structuralCount++;
     }
   }
@@ -90,15 +86,47 @@ export function estimateTokens(input: unknown): TokenEstimate {
   };
 }
 
+function canonicalizeValue(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (depth > 16) return '[MAX_DEPTH]';
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeValue(item, depth + 1));
+  }
+  const obj = value as Record<string, unknown>;
+  const sortedKeys = Object.keys(obj).sort();
+  const out: Record<string, unknown> = {};
+  for (const k of sortedKeys) {
+    out[k] = canonicalizeValue(obj[k], depth + 1);
+  }
+  return out;
+}
+
+/**
+ * Computes a one-way SHA-256 canonical request fingerprint over method, toolName,
+ * and key-sorted arguments so distinct argument sets are distinguished accurately
+ * without retaining raw sensitive payloads in memory.
+ */
 export function hashCanonicalRequest(method: string, toolName: string | undefined, params: unknown): string {
-  const payload = JSON.stringify({ method, toolName: toolName ?? '', params: params ?? null });
+  let cleanParams = params ?? null;
+  if (cleanParams && typeof cleanParams === 'object' && !Array.isArray(cleanParams)) {
+    const copy = { ...(cleanParams as Record<string, unknown>) };
+    delete copy._meta;
+    cleanParams = copy;
+  }
+  const payload = JSON.stringify({
+    method,
+    toolName: toolName ?? '',
+    params: canonicalizeValue(cleanParams),
+  });
   return crypto.createHash('sha256').update(payload).digest('hex').slice(0, 16);
 }
 
 export function analyzeContextOpportunities(params: {
   tools: ToolSchemaInfo[];
   events: TraceEvent[];
-  repeatCounts: Map<string, number>;
+  repeatedGroups: RepeatedRequestGroup[];
   contextWindowTokens: number;
   estimatedTotalTokens: number;
   oversizedResponseBytes: number;
@@ -108,7 +136,7 @@ export function analyzeContextOpportunities(params: {
   const {
     tools,
     events,
-    repeatCounts,
+    repeatedGroups,
     contextWindowTokens,
     estimatedTotalTokens,
     oversizedResponseBytes,
@@ -121,8 +149,8 @@ export function analyzeContextOpportunities(params: {
       id: 'ctx-pressure-critical',
       severity: 'critical',
       category: 'context_pressure',
-      title: `Estimated session context at ${pct.toFixed(1)}% of ${Math.round(contextWindowTokens / 1024)}K window`,
-      detail: `Estimated ${estimatedTotalTokens.toLocaleString()} tokens consumed across schemas, requests, and responses. Risk of context truncation or degraded recall.`,
+      title: `Cumulative session traffic reaches ${pct.toFixed(1)}% of configured ${Math.round(contextWindowTokens / 1024)}K budget`,
+      detail: `Deduplicated session estimate is ~${estimatedTotalTokens.toLocaleString()} tokens across advertised schemas and MCP exchanges.`,
       estimatedTokensImpact: estimatedTotalTokens,
     });
   } else if (pct >= 45) {
@@ -130,7 +158,7 @@ export function analyzeContextOpportunities(params: {
       id: 'ctx-pressure-warn',
       severity: 'warning',
       category: 'context_pressure',
-      title: `Estimated session context at ${pct.toFixed(1)}% of ${Math.round(contextWindowTokens / 1024)}K window`,
+      title: `Cumulative session traffic reaches ${pct.toFixed(1)}% of configured ${Math.round(contextWindowTokens / 1024)}K budget`,
       detail: `Consider paginating large tool responses or trimming verbose tool descriptions.`,
       estimatedTokensImpact: estimatedTotalTokens,
     });
@@ -143,9 +171,9 @@ export function analyzeContextOpportunities(params: {
       id: 'schema-bloat-total',
       severity: totalSchemaTokens > 12000 ? 'critical' : 'warning',
       category: 'schema_bloat',
-      title: `Advertised tool schemas consume ~${totalSchemaTokens.toLocaleString()} est. tokens`,
+      title: `Advertised tool schemas represent ~${totalSchemaTokens.toLocaleString()} est. tokens`,
       detail: topTool
-        ? `${tools.length} tools advertised. Largest schema: "${topTool.name}" (~${topTool.estimatedTokens.toLocaleString()} est. tokens). Trim verbose descriptions or unnecessary enum docs.`
+        ? `${tools.length} tools advertised. Largest schema: "${topTool.name}" (~${topTool.estimatedTokens.toLocaleString()} est. tokens).`
         : `${tools.length} tools advertised.`,
       estimatedTokensImpact: totalSchemaTokens,
       ...(topTool ? { toolName: topTool.name } : {}),
@@ -159,7 +187,7 @@ export function analyzeContextOpportunities(params: {
         severity: 'warning',
         category: 'schema_bloat',
         title: `Heavy tool schema: ${t.name} (~${t.estimatedTokens.toLocaleString()} est. tokens)`,
-        detail: `Description is ${t.descriptionLength} chars (${t.schemaBytes.toLocaleString()} bytes). Consider shortening parameter descriptions or examples.`,
+        detail: `Description is ${t.descriptionLength} chars (${t.schemaBytes.toLocaleString()} bytes).`,
         estimatedTokensImpact: t.estimatedTokens,
         toolName: t.name,
       });
@@ -180,21 +208,18 @@ export function analyzeContextOpportunities(params: {
     });
   }
 
-  let maxRepeat = 0;
-  for (const count of repeatCounts.values()) {
-    if (count > maxRepeat) maxRepeat = count;
-  }
-  const repeatedEvents = events.filter((e) => e.isRepeatedRequest);
-  if (repeatedEvents.length > 0 && maxRepeat >= 2) {
-    const sample = repeatedEvents[repeatedEvents.length - 1]!;
+  if (repeatedGroups.length > 0) {
+    const totalRedundant = repeatedGroups.reduce((acc, g) => acc + g.redundantCalls, 0);
+    const totalAvoidable = repeatedGroups.reduce((acc, g) => acc + g.potentialAvoidableTokens, 0);
+    const topGroup = repeatedGroups[0]!;
     opportunities.push({
-      id: `repeat-${sample.method}-${sample.toolName ?? 'call'}`,
-      severity: maxRepeat >= 4 ? 'warning' : 'info',
+      id: `repeat-group-${topGroup.fingerprint}`,
+      severity: totalRedundant >= 3 ? 'warning' : 'info',
       category: 'repeated_request',
-      title: `Repeated identical requests detected (up to ${maxRepeat}x)`,
-      detail: `Example: ${sample.toolName ?? sample.method} called identically ${sample.repeatCount ?? maxRepeat} times. Consider client-side or server-side caching.`,
-      estimatedTokensImpact: sample.estimatedInputTokens + sample.estimatedOutputTokens,
-      ...(sample.toolName ? { toolName: sample.toolName } : {}),
+      title: `${totalRedundant} redundant identical call${totalRedundant > 1 ? 's' : ''} (~${totalAvoidable.toLocaleString()} avoidable est. tokens)`,
+      detail: `Top group: ${topGroup.toolName ?? topGroup.method} (#${topGroup.shortHash}) invoked ${topGroup.totalOccurrences}x (${topGroup.redundantCalls} redundant).`,
+      estimatedTokensImpact: totalAvoidable,
+      ...(topGroup.toolName ? { toolName: topGroup.toolName } : {}),
     });
   }
 

@@ -1,0 +1,88 @@
+{
+  "policy": "strict-review",
+  "failOnReview": true,
+  "includeDev": false,
+  "allow": [],
+  "review": [],
+  "deny": [],
+  "exceptions": [
+    {
+      "package": "caniuse-lite",
+      "decision": "allow",
+      "reason": "Build-time browser feature table used by Tailwind CSS / Vite during CSS compilation; not distributed in @codewrks/trace tarball (CC-BY-4.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss",
+      "decision": "allow",
+      "reason": "Unmodified build-time CSS compiler invoked by @tailwindcss/vite; neither source nor binary is distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-android-arm64",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-darwin-arm64",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-darwin-x64",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-freebsd-x64",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-linux-arm-gnueabihf",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-linux-arm64-gnu",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-linux-arm64-musl",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-linux-x64-gnu",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-linux-x64-musl",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-win32-arm64-msvc",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    },
+    {
+      "package": "lightningcss-win32-x64-msvc",
+      "decision": "allow",
+      "reason": "Unmodified optional platform binary for build-time CSS compilation; not distributed in @codewrks/trace (MPL-2.0).",
+      "expires": "2027-12-31"
+    }
+  ]
+}

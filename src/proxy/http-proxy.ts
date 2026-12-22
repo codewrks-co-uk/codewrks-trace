@@ -5,6 +5,18 @@ import { SseEventParser } from '../core/framing.js';
 import type { ObservabilityEngine } from '../observability/store.js';
 import type { JsonRpcMessage } from '../types.js';
 
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'transfer-encoding',
+  'te',
+  'trailer',
+  'upgrade',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'expect',
+]);
+
 export interface HttpProxyOptions {
   targetUrl: string;
   listenHost?: string;
@@ -59,6 +71,13 @@ export class HttpProxy {
     const connId = `http_${crypto.randomBytes(4).toString('hex')}`;
     this.engine.registerConnection(connId);
 
+    clientReq.on('error', () => {
+      this.engine.unregisterConnection(connId);
+    });
+    clientRes.on('error', () => {
+      this.engine.unregisterConnection(connId);
+    });
+
     const reqChunks: Buffer[] = [];
     clientReq.on('data', (chunk: Buffer) => reqChunks.push(chunk));
     clientReq.on('end', () => {
@@ -101,8 +120,16 @@ export class HttpProxy {
       const upstreamPath = clientReq.url || this.target.pathname + this.target.search;
       const forwardUrl = new URL(upstreamPath, this.target.origin);
 
-      const headers: http.OutgoingHttpHeaders = { ...clientReq.headers };
+      const headers: http.OutgoingHttpHeaders = {};
+      for (const [k, v] of Object.entries(clientReq.headers)) {
+        if (!HOP_BY_HOP_HEADERS.has(k.toLowerCase()) && k.toLowerCase() !== 'content-length') {
+          headers[k] = v;
+        }
+      }
       headers.host = this.target.host;
+      if (bodyBuf.length > 0) {
+        headers['content-length'] = String(bodyBuf.length);
+      }
 
       const transport = forwardUrl.protocol === 'https:' ? https : http;
       const upstreamReq = transport.request(
@@ -115,7 +142,13 @@ export class HttpProxy {
           const contentType = String(upstreamRes.headers['content-type'] ?? '').toLowerCase();
           const isSse = contentType.includes('text/event-stream');
 
-          clientRes.writeHead(upstreamRes.statusCode ?? 200, upstreamRes.headers);
+          const resHeaders: http.OutgoingHttpHeaders = {};
+          for (const [k, v] of Object.entries(upstreamRes.headers)) {
+            if (!HOP_BY_HOP_HEADERS.has(k.toLowerCase())) {
+              resHeaders[k] = v;
+            }
+          }
+          clientRes.writeHead(upstreamRes.statusCode ?? 200, resHeaders);
 
           if (isSse) {
             const sseParser = new SseEventParser();

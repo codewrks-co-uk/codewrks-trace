@@ -58,29 +58,35 @@ Then point Antigravity's `serverUrl` to the local proxy:
 
 ---
 
-## 2. OpenCode
+## 2. OpenCode (Verified on `v2.4.4` macOS Apple Silicon)
 
 File: `~/.config/opencode/opencode.json` (or `./opencode.json` in project root)
+
+> **Verified `v2.4.4` Note:** OpenCode `v2.4.4`'s runtime engine reads server entries directly under top-level `"mcp"` (and initiates an MCP `2026-07-28` `server/discover` probe followed by `2025-11-25` `initialize`).
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "servers": {
-      "git-traced": {
-        "type": "local",
-        "command": [
-          "npx",
-          "-y",
-          "@codewrks/trace",
-          "stdio",
-          "--port",
-          "4319",
-          "--",
-          "uvx",
-          "mcp-server-git"
-        ]
-      }
+    "git-traced": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@codewrks/trace",
+        "stdio",
+        "--port",
+        "4319",
+        "--",
+        "uvx",
+        "mcp-server-git"
+      ],
+      "enabled": true
+    },
+    "remote-http-traced": {
+      "type": "remote",
+      "url": "http://127.0.0.1:4320/mcp",
+      "enabled": true
     }
   }
 }
@@ -88,9 +94,11 @@ File: `~/.config/opencode/opencode.json` (or `./opencode.json` in project root)
 
 ---
 
-## 3. LM Studio
+## 3. LM Studio (Verified on macOS Apple Silicon)
 
 File: `~/.lmstudio/mcp.json` (macOS/Linux) or `%USERPROFILE%\.lmstudio\mcp.json` (Windows)
+
+> **Verified Security Note:** LM Studio's dynamic `/api/v1/chat` `ephemeral_mcp` integration rejects `127.0.0.1` loopback URLs by default (`URL resolves to a non-public address`). Local `CODEWRKS Trace` connections should therefore be configured via `stdio` in `~/.lmstudio/mcp.json`:
 
 ```json
 {

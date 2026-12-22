@@ -10,6 +10,8 @@ import { redactValue } from '../security/redactor.js';
 import type {
   EventStatus,
   JsonRpcMessage,
+  RepeatedRequestGroup,
+  RepeatedRequestOccurrence,
   SessionSnapshot,
   SessionSummary,
   ToolSchemaInfo,
@@ -22,6 +24,14 @@ interface InFlightEntry {
   event: TraceEvent;
   method: string;
   toolName?: string;
+  fingerprint?: string;
+}
+
+interface RepeatGroupState {
+  fingerprint: string;
+  method: string;
+  toolName?: string;
+  occurrences: RepeatedRequestOccurrence[];
 }
 
 interface ToolRuntimeStats {
@@ -45,6 +55,10 @@ function percentile95(values: number[]): number {
   return sorted[idx] ?? 0;
 }
 
+function isSchemaDiscoveryMethod(method: string): boolean {
+  return method === 'tools/list' || method === 'server/discover';
+}
+
 export class ObservabilityEngine extends EventEmitter {
   readonly sessionId: string;
   readonly startedAtIso: string;
@@ -64,10 +78,12 @@ export class ObservabilityEngine extends EventEmitter {
   private totalMeasuredBytes = 0;
   private estimatedInputTokens = 0;
   private estimatedOutputTokens = 0;
+  /** Wire tokens consumed specifically by schema-discovery exchanges (tools/list, server/discover) so advertisedSchemaTokens is never double-counted */
+  private schemaDiscoveryWireTokens = 0;
   private estimatedSchemaTokens = 0;
 
   private latencies: number[] = [];
-  private repeatCounts = new Map<string, number>();
+  private repeatGroups = new Map<string, RepeatGroupState>();
   private toolStats = new Map<string, ToolRuntimeStats>();
 
   private protocolVersion: string | undefined;
@@ -94,7 +110,14 @@ export class ObservabilityEngine extends EventEmitter {
     return { ...this.config };
   }
 
-  updateConfig(patch: Partial<Pick<TraceConfig, 'capturePayloads' | 'redactSecrets' | 'contextWindowTokens' | 'oversizedResponseBytes' | 'slowToolMs'>>): TraceConfig {
+  updateConfig(
+    patch: Partial<
+      Pick<
+        TraceConfig,
+        'capturePayloads' | 'redactSecrets' | 'contextWindowTokens' | 'oversizedResponseBytes' | 'slowToolMs'
+      >
+    >,
+  ): TraceConfig {
     if (patch.capturePayloads !== undefined) this.config.capturePayloads = patch.capturePayloads;
     if (patch.redactSecrets !== undefined) this.config.redactSecrets = patch.redactSecrets;
     if (patch.contextWindowTokens !== undefined && patch.contextWindowTokens >= 1024) {
@@ -117,7 +140,6 @@ export class ObservabilityEngine extends EventEmitter {
 
   unregisterConnection(connectionId: string): void {
     this.activeConnectionIds.delete(connectionId);
-    // Mark any orphaned in-flight requests on this connection as transport_error
     for (const [key, entry] of this.inFlight.entries()) {
       if (key.startsWith(`${connectionId}:`)) {
         this.inFlight.delete(key);
@@ -125,6 +147,7 @@ export class ObservabilityEngine extends EventEmitter {
         entry.event.errorMessage = 'Connection closed before response arrived';
         entry.event.monotonicEndMs = performance.now();
         entry.event.durationMs = entry.event.monotonicEndMs - entry.event.monotonicStartMs;
+        this.syncRepeatOccurrence(entry.fingerprint, entry.event);
         this.totalErrors += 1;
         this.emit('event', entry.event);
       }
@@ -147,19 +170,24 @@ export class ObservabilityEngine extends EventEmitter {
       const isNotification = (msg.id === undefined || msg.id === null) && typeof msg.method === 'string';
 
       const method = typeof msg.method === 'string' ? msg.method : (transportMeta?.mcpMethod ?? 'unknown');
-      const paramsObj = (msg.params && typeof msg.params === 'object') ? (msg.params as Record<string, unknown>) : undefined;
-      const metaObj = (msg._meta && typeof msg._meta === 'object')
-        ? msg._meta
-        : (paramsObj?._meta && typeof paramsObj._meta === 'object' ? (paramsObj._meta as Record<string, unknown>) : undefined);
+      const paramsObj =
+        msg.params && typeof msg.params === 'object' ? (msg.params as Record<string, unknown>) : undefined;
+      const metaObj =
+        msg._meta && typeof msg._meta === 'object'
+          ? msg._meta
+          : paramsObj?._meta && typeof paramsObj._meta === 'object'
+            ? (paramsObj._meta as Record<string, unknown>)
+            : undefined;
 
       const toolName =
         method === 'tools/call' && typeof paramsObj?.name === 'string'
           ? paramsObj.name
           : transportMeta?.mcpName;
-      const resourceUri = method === 'resources/read' && typeof paramsObj?.uri === 'string' ? paramsObj.uri : undefined;
-      const promptName = method === 'prompts/get' && typeof paramsObj?.name === 'string' ? paramsObj.name : undefined;
+      const resourceUri =
+        method === 'resources/read' && typeof paramsObj?.uri === 'string' ? paramsObj.uri : undefined;
+      const promptName =
+        method === 'prompts/get' && typeof paramsObj?.name === 'string' ? paramsObj.name : undefined;
 
-      // 2026-07-28 stateless per-request protocol version (header or _meta) + legacy initialize
       const headerProto = transportMeta?.protocolVersion;
       const metaProto =
         typeof metaObj?.['io.modelcontextprotocol/protocolVersion'] === 'string'
@@ -167,15 +195,15 @@ export class ObservabilityEngine extends EventEmitter {
           : typeof metaObj?.protocolVersion === 'string'
             ? (metaObj.protocolVersion as string)
             : undefined;
-      const initProto = method === 'initialize' && typeof paramsObj?.protocolVersion === 'string'
-        ? paramsObj.protocolVersion
-        : undefined;
+      const initProto =
+        method === 'initialize' && typeof paramsObj?.protocolVersion === 'string'
+          ? paramsObj.protocolVersion
+          : undefined;
       const detectedProto = headerProto ?? metaProto ?? initProto;
       if (detectedProto) {
         this.protocolVersion = detectedProto;
       }
 
-      // Handle cancellation notifications
       if (method === 'notifications/cancelled' || method === '$/cancelRequest') {
         const cancelId = paramsObj?.requestId ?? paramsObj?.id;
         if (cancelId !== undefined && cancelId !== null) {
@@ -185,6 +213,7 @@ export class ObservabilityEngine extends EventEmitter {
             entry.event.status = 'cancelled';
             entry.event.monotonicEndMs = nowMs;
             entry.event.durationMs = nowMs - entry.event.monotonicStartMs;
+            this.syncRepeatOccurrence(entry.fingerprint, entry.event);
             this.inFlight.delete(flightKey);
           }
         }
@@ -192,14 +221,45 @@ export class ObservabilityEngine extends EventEmitter {
 
       const inputEstimate = estimateTokens(msg);
       this.estimatedInputTokens += inputEstimate.estimatedTokens;
+      if (isSchemaDiscoveryMethod(method)) {
+        this.schemaDiscoveryWireTokens += inputEstimate.estimatedTokens;
+      }
 
       let isRepeatedRequest = false;
       let repeatCount = 1;
+      let fingerprint: string | undefined;
+      const seq = ++this.seqCounter;
+      const eventId = `evt_${seq}_${crypto.randomBytes(3).toString('hex')}`;
+
       if (isRequest) {
         this.totalRequests += 1;
-        const hash = hashCanonicalRequest(method, toolName, msg.params);
-        repeatCount = (this.repeatCounts.get(hash) ?? 0) + 1;
-        this.repeatCounts.set(hash, repeatCount);
+        fingerprint = hashCanonicalRequest(method, toolName, msg.params);
+        let group = this.repeatGroups.get(fingerprint);
+        if (!group) {
+          if (this.repeatGroups.size >= this.config.maxEvents) {
+            const oldestKey = this.repeatGroups.keys().next().value;
+            if (oldestKey !== undefined) this.repeatGroups.delete(oldestKey);
+          }
+          group = {
+            fingerprint,
+            method,
+            ...(toolName !== undefined ? { toolName } : {}),
+            occurrences: [],
+          };
+          this.repeatGroups.set(fingerprint, group);
+        }
+        group.occurrences.push({
+          eventId,
+          seq,
+          timestampIso: nowIso,
+          status: 'pending',
+          totalBytes: rawBytes,
+          estimatedTokens: inputEstimate.estimatedTokens,
+        });
+        if (group.occurrences.length > 250) {
+          group.occurrences.shift();
+        }
+        repeatCount = group.occurrences.length;
         if (repeatCount > 1) isRepeatedRequest = true;
       } else if (isNotification) {
         this.totalNotifications += 1;
@@ -217,18 +277,19 @@ export class ObservabilityEngine extends EventEmitter {
       }
 
       const event: TraceEvent = {
-        seq: ++this.seqCounter,
-        id: `evt_${this.seqCounter}_${crypto.randomBytes(3).toString('hex')}`,
+        seq,
+        id: eventId,
         sessionId: this.sessionId,
         connectionId,
         transport: this.config.transport,
         direction: 'client_to_server',
-        kind: isRequest ? 'request' : isNotification ? 'notification' : 'message' as TraceEvent['kind'],
+        kind: isRequest ? 'request' : isNotification ? 'notification' : ('message' as TraceEvent['kind']),
         method,
         ...(toolName !== undefined ? { toolName } : {}),
         ...(resourceUri !== undefined ? { resourceUri } : {}),
         ...(promptName !== undefined ? { promptName } : {}),
         ...(msg.id !== undefined ? { jsonRpcId: msg.id } : {}),
+        ...(fingerprint !== undefined ? { requestFingerprint: fingerprint } : {}),
         status: isRequest ? 'pending' : 'ok',
         timestampIso: nowIso,
         monotonicStartMs: nowMs,
@@ -251,6 +312,7 @@ export class ObservabilityEngine extends EventEmitter {
           event,
           method,
           ...(toolName !== undefined ? { toolName } : {}),
+          ...(fingerprint !== undefined ? { fingerprint } : {}),
         });
         if (this.inFlight.size > this.maxConcurrentRequests) {
           this.maxConcurrentRequests = this.inFlight.size;
@@ -303,7 +365,6 @@ export class ObservabilityEngine extends EventEmitter {
           ((msg.result as Record<string, unknown>).status === 'input_required' ||
             (msg.result as Record<string, unknown>).input_required === true)
         ) {
-          // 2026-07-28 Multi Round-Trip Requests (MRTR)
           status = 'input_required';
         }
 
@@ -334,10 +395,18 @@ export class ObservabilityEngine extends EventEmitter {
           if (capturedResponse !== undefined) ev.responsePayload = capturedResponse;
           ev.redactedFieldsCount += redactedCount;
 
+          if (isSchemaDiscoveryMethod(entry.method)) {
+            this.schemaDiscoveryWireTokens += outputEstimate.estimatedTokens;
+          }
+
+          this.syncRepeatOccurrence(entry.fingerprint, ev);
           this.recordLatency(durationMs);
 
-          // Update initialize or server/discover metadata (2024-11-05 .. 2026-07-28)
-          if ((entry.method === 'initialize' || entry.method === 'server/discover') && msg.result && typeof msg.result === 'object') {
+          if (
+            (entry.method === 'initialize' || entry.method === 'server/discover') &&
+            msg.result &&
+            typeof msg.result === 'object'
+          ) {
             const resObj = msg.result as Record<string, unknown>;
             if (typeof resObj.protocolVersion === 'string') {
               this.protocolVersion = resObj.protocolVersion;
@@ -352,19 +421,16 @@ export class ObservabilityEngine extends EventEmitter {
             }
           }
 
-          // Capture 2026-07-28 cacheable list metadata (ttlMs / cacheScope)
           if (msg.result && typeof msg.result === 'object') {
             const resObj = msg.result as Record<string, unknown>;
             if (typeof resObj.ttlMs === 'number') ev.cacheTtlMs = resObj.ttlMs;
             if (typeof resObj.cacheScope === 'string') ev.cacheScope = resObj.cacheScope;
           }
 
-          // Update advertised tool schemas on tools/list
           if (entry.method === 'tools/list' && msg.result && typeof msg.result === 'object') {
             this.ingestToolsList(msg.result as Record<string, unknown>);
           }
 
-          // Update per-tool call metrics on tools/call
           if (entry.method === 'tools/call' && entry.toolName) {
             this.recordToolCallMetrics(
               entry.toolName,
@@ -381,7 +447,6 @@ export class ObservabilityEngine extends EventEmitter {
           return;
         }
 
-        // Unmatched response (e.g. out-of-band or started before attach)
         const unmatched: TraceEvent = {
           seq: ++this.seqCounter,
           id: `evt_${this.seqCounter}_${crypto.randomBytes(3).toString('hex')}`,
@@ -456,6 +521,18 @@ export class ObservabilityEngine extends EventEmitter {
     } catch {
       // Inspection must never disrupt live MCP traffic
     }
+  }
+
+  private syncRepeatOccurrence(fingerprint: string | undefined, ev: TraceEvent): void {
+    if (!fingerprint) return;
+    const group = this.repeatGroups.get(fingerprint);
+    if (!group) return;
+    const occ = group.occurrences.find((o) => o.eventId === ev.id);
+    if (!occ) return;
+    occ.status = ev.status;
+    if (ev.durationMs !== undefined) occ.durationMs = ev.durationMs;
+    occ.totalBytes = ev.requestBytes + ev.responseBytes;
+    occ.estimatedTokens = ev.estimatedInputTokens + ev.estimatedOutputTokens;
   }
 
   recordTransportDiagnostic(connectionId: string, message: string, isError = false): void {
@@ -596,20 +673,57 @@ export class ObservabilityEngine extends EventEmitter {
     });
   }
 
+  getRepeatedGroups(): RepeatedRequestGroup[] {
+    const groups: RepeatedRequestGroup[] = [];
+    for (const st of this.repeatGroups.values()) {
+      if (st.occurrences.length < 2) continue;
+      const estimatedTotalTokens = st.occurrences.reduce((sum, o) => sum + o.estimatedTokens, 0);
+      const firstOccurrenceTokens = st.occurrences[0]?.estimatedTokens ?? 0;
+      const potentialAvoidableTokens = Math.max(0, estimatedTotalTokens - firstOccurrenceTokens);
+      groups.push({
+        fingerprint: st.fingerprint,
+        shortHash: st.fingerprint.slice(0, 6),
+        method: st.method,
+        ...(st.toolName !== undefined ? { toolName: st.toolName } : {}),
+        totalOccurrences: st.occurrences.length,
+        redundantCalls: st.occurrences.length - 1,
+        estimatedTotalTokens,
+        potentialAvoidableTokens,
+        occurrences: [...st.occurrences],
+      });
+    }
+    return groups.sort((a, b) => b.potentialAvoidableTokens - a.potentialAvoidableTokens);
+  }
+
   getSummary(): SessionSummary {
     const avgLatencyMs =
       this.latencies.length > 0
         ? this.latencies.reduce((a, b) => a + b, 0) / this.latencies.length
         : 0;
     const p95LatencyMs = percentile95(this.latencies);
+
+    const observedTrafficTokens = this.estimatedInputTokens + this.estimatedOutputTokens;
+    const nonSchemaTrafficTokens = Math.max(0, observedTrafficTokens - this.schemaDiscoveryWireTokens);
+
+    // Deduplicated cumulative session token estimate:
+    // If advertised schemas were ingested via tools/list or server/discover, count advertisedSchemaTokens
+    // ONCE plus non-discovery execution traffic (never adding tools/list wire output AND schema tokens together).
     const estimatedTotalTokens =
-      this.estimatedInputTokens + this.estimatedOutputTokens + this.estimatedSchemaTokens;
+      this.estimatedSchemaTokens > 0
+        ? this.estimatedSchemaTokens + nonSchemaTrafficTokens
+        : observedTrafficTokens;
+
+    const repeatedGroups = this.getRepeatedGroups();
+    const potentialAvoidableTokens = repeatedGroups.reduce(
+      (sum, g) => sum + g.potentialAvoidableTokens,
+      0,
+    );
+
     const estimatedContextPercent =
       this.config.contextWindowTokens > 0
         ? Math.min(100, (estimatedTotalTokens / this.config.contextWindowTokens) * 100)
         : 0;
-    const errorRate =
-      this.totalRequests > 0 ? (this.totalErrors / this.totalRequests) * 100 : 0;
+    const errorRate = this.totalRequests > 0 ? (this.totalErrors / this.totalRequests) * 100 : 0;
 
     return {
       sessionId: this.sessionId,
@@ -631,8 +745,11 @@ export class ObservabilityEngine extends EventEmitter {
       totalMeasuredBytes: this.totalMeasuredBytes,
       estimatedInputTokens: this.estimatedInputTokens,
       estimatedOutputTokens: this.estimatedOutputTokens,
+      observedTrafficTokens,
+      nonSchemaTrafficTokens,
       estimatedSchemaTokens: this.estimatedSchemaTokens,
       estimatedTotalTokens,
+      potentialAvoidableTokens,
       contextWindowTokens: this.config.contextWindowTokens,
       estimatedContextPercent,
       capturePayloads: this.config.capturePayloads,
@@ -647,10 +764,11 @@ export class ObservabilityEngine extends EventEmitter {
     const summary = this.getSummary();
     const tools = this.getTools();
     const events = [...this.events];
+    const repeatedGroups = this.getRepeatedGroups();
     const opportunities = analyzeContextOpportunities({
       tools,
       events,
-      repeatCounts: this.repeatCounts,
+      repeatedGroups,
       contextWindowTokens: this.config.contextWindowTokens,
       estimatedTotalTokens: summary.estimatedTotalTokens,
       oversizedResponseBytes: this.config.oversizedResponseBytes,
@@ -660,6 +778,7 @@ export class ObservabilityEngine extends EventEmitter {
       summary,
       events,
       tools,
+      repeatedGroups,
       opportunities,
       config: this.getConfig(),
     };
@@ -670,7 +789,7 @@ export class ObservabilityEngine extends EventEmitter {
     this.evictedEvents = 0;
     this.inFlight.clear();
     this.latencies = [];
-    this.repeatCounts.clear();
+    this.repeatGroups.clear();
     this.toolStats.clear();
     this.totalRequests = 0;
     this.totalResponses = 0;
@@ -679,6 +798,7 @@ export class ObservabilityEngine extends EventEmitter {
     this.totalMeasuredBytes = 0;
     this.estimatedInputTokens = 0;
     this.estimatedOutputTokens = 0;
+    this.schemaDiscoveryWireTokens = 0;
     this.estimatedSchemaTokens = 0;
     this.maxConcurrentRequests = 0;
     this.emit('clear');
@@ -686,13 +806,13 @@ export class ObservabilityEngine extends EventEmitter {
   }
 
   exportJsonl(): string {
-    return this.events
-      .map((ev) => {
-        const sanitized = this.config.redactSecrets
-          ? redactValue(ev, { enabled: true }).value
-          : ev;
-        return JSON.stringify(sanitized);
-      })
-      .join('\n') + (this.events.length > 0 ? '\n' : '');
+    return (
+      this.events
+        .map((ev) => {
+          const sanitized = this.config.redactSecrets ? redactValue(ev, { enabled: true }).value : ev;
+          return JSON.stringify(sanitized);
+        })
+        .join('\n') + (this.events.length > 0 ? '\n' : '')
+    );
   }
 }

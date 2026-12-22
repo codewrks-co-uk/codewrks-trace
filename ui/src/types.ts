@@ -22,6 +22,7 @@ export interface TraceEvent {
   resourceUri?: string;
   promptName?: string;
   jsonRpcId?: string | number | null;
+  requestFingerprint?: string;
   status: EventStatus;
   errorCode?: number;
   errorMessage?: string;
@@ -44,6 +45,28 @@ export interface TraceEvent {
   responsePayload?: unknown;
   payloadCaptured: boolean;
   redactedFieldsCount: number;
+}
+
+export interface RepeatedRequestOccurrence {
+  eventId: string;
+  seq: number;
+  timestampIso: string;
+  status: EventStatus;
+  durationMs?: number;
+  totalBytes: number;
+  estimatedTokens: number;
+}
+
+export interface RepeatedRequestGroup {
+  fingerprint: string;
+  shortHash: string;
+  method: string;
+  toolName?: string;
+  totalOccurrences: number;
+  redundantCalls: number;
+  estimatedTotalTokens: number;
+  potentialAvoidableTokens: number;
+  occurrences: RepeatedRequestOccurrence[];
 }
 
 export interface ToolSchemaInfo {
@@ -92,8 +115,11 @@ export interface SessionSummary {
   totalMeasuredBytes: number;
   estimatedInputTokens: number;
   estimatedOutputTokens: number;
+  observedTrafficTokens: number;
+  nonSchemaTrafficTokens: number;
   estimatedSchemaTokens: number;
   estimatedTotalTokens: number;
+  potentialAvoidableTokens: number;
   contextWindowTokens: number;
   estimatedContextPercent: number;
   capturePayloads: boolean;
@@ -118,6 +144,7 @@ export interface SessionSnapshot {
   summary: SessionSummary;
   events: TraceEvent[];
   tools: ToolSchemaInfo[];
+  repeatedGroups: RepeatedRequestGroup[];
   opportunities: ContextOpportunity[];
   config: TraceConfig;
 }

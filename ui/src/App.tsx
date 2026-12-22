@@ -261,6 +261,7 @@ export const App: React.FC = () => {
             const payload = parsed.data as {
               summary: SessionSnapshot['summary'];
               tools: SessionSnapshot['tools'];
+              repeatedGroups?: SessionSnapshot['repeatedGroups'];
               opportunities: SessionSnapshot['opportunities'];
             };
             setSnapshot((prev) =>
@@ -269,6 +270,7 @@ export const App: React.FC = () => {
                     ...prev,
                     summary: payload.summary,
                     tools: payload.tools,
+                    repeatedGroups: payload.repeatedGroups ?? prev.repeatedGroups,
                     opportunities: payload.opportunities,
                   }
                 : prev,
@@ -460,7 +462,7 @@ export const App: React.FC = () => {
           {summary && (
             <div className="cw-surface border cw-border rounded-md p-3 space-y-2">
               <div className="flex items-center justify-between text-[11.5px]">
-                <span className="cw-text-2">Context Window</span>
+                <span className="cw-text-2">Session vs Budget</span>
                 <span className="font-medium tabular-nums cw-text">
                   {summary.estimatedContextPercent.toFixed(1)}%
                 </span>
@@ -547,7 +549,7 @@ export const App: React.FC = () => {
                   {summary.capturePayloads ? 'Payloads: Opt-In' : 'Metadata-Only'}
                 </span>
                 <span className="px-2.5 py-1 rounded-md cw-elevated cw-text-2 border cw-border tabular-nums hidden sm:inline-block">
-                  Window: {Math.round(summary.contextWindowTokens / 1024)}K ({summary.estimatedContextPercent.toFixed(1)}%)
+                  Budget: {Math.round(summary.contextWindowTokens / 1024)}K ({summary.estimatedContextPercent.toFixed(1)}%)
                 </span>
               </>
             )}
@@ -582,7 +584,9 @@ export const App: React.FC = () => {
                   onClear={handleClear}
                 />
               )}
-              {tab === 'tokens' && <TokenInspectorView snapshot={snapshot} />}
+              {tab === 'tokens' && (
+                <TokenInspectorView snapshot={snapshot} onSelectEvent={handleSelectEvent} />
+              )}
               {tab === 'performance' && <PerformanceView snapshot={snapshot} />}
               {tab === 'tools' && <ToolsView snapshot={snapshot} />}
               {tab === 'errors' && (

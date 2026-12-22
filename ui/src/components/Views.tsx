@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   ContextOpportunity,
   EventStatus,
+  RepeatedRequestGroup,
   SessionSnapshot,
   TraceConfig,
   TraceEvent,
@@ -102,14 +103,13 @@ export const OverviewView: React.FC<{
 
   const win = Math.max(1, summary.contextWindowTokens);
   const schemaPct = Math.min(100, (summary.estimatedSchemaTokens / win) * 100);
-  const inputPct = Math.min(100 - schemaPct, (summary.estimatedInputTokens / win) * 100);
-  const outputPct = Math.min(100 - schemaPct - inputPct, (summary.estimatedOutputTokens / win) * 100);
+  const execPct = Math.min(100 - schemaPct, (summary.nonSchemaTrafficTokens / win) * 100);
   const pct = Math.min(100, summary.estimatedContextPercent);
 
   return (
     <div className="space-y-5">
-      {/* Vercel-Style Unified Hairline Metric Band */}
-      <div className="cw-surface border cw-border rounded-lg grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x cw-border overflow-hidden">
+      {/* Unified Hairline Metric Band (Subtle Charcoal Hairlines) */}
+      <div className="cw-surface border cw-border rounded-lg grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x cw-divide overflow-hidden">
         <MetricCell
           label="Active Connections"
           value={String(summary.activeConnections)}
@@ -121,8 +121,8 @@ export const OverviewView: React.FC<{
           sub={`${summary.totalNotifications} notifications`}
         />
         <MetricCell
-          label="Estimated Tokens"
-          value={`~${summary.estimatedTotalTokens.toLocaleString()}`}
+          label="Observed MCP Traffic"
+          value={`~${summary.observedTrafficTokens.toLocaleString()}`}
           sub={`In ~${summary.estimatedInputTokens.toLocaleString()} · Out ~${summary.estimatedOutputTokens.toLocaleString()}`}
         />
         <MetricCell
@@ -143,78 +143,80 @@ export const OverviewView: React.FC<{
         />
       </div>
 
-      {/* Segmented Context Window Card + Request Token Distribution */}
+      {/* Deduplicated Session Token Accounting vs Configured Budget + Event Distribution */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <div className="xl:col-span-7 cw-surface border cw-border rounded-lg p-5 flex flex-col justify-between">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold cw-text">
-                  Estimated Context Window Consumption
+                  Cumulative Session vs Configured Context Budget
                 </h2>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-md cw-elevated cw-text-2 border cw-border">
-                  Estimate · Not Provider Billing
+                  Estimate · Not Live Model Context Occupancy
                 </span>
               </div>
               <div className="text-sm font-semibold tabular-nums cw-text">
                 ~{summary.estimatedTotalTokens.toLocaleString()}{' '}
                 <span className="font-normal cw-text-2">
-                  / {summary.contextWindowTokens.toLocaleString()} tokens ({pct.toFixed(1)}%)
+                  / {summary.contextWindowTokens.toLocaleString()} budget ({pct.toFixed(1)}%)
                 </span>
               </div>
             </div>
 
-            {/* Segmented Progress Bar */}
+            {/* Segmented Progress Bar (Schemas counted once + Non-Discovery Traffic) */}
             <div className="w-full h-2.5 cw-elevated rounded-full overflow-hidden border cw-border flex">
               {schemaPct > 0 && (
                 <div
                   className="h-full bg-sky-500 transition-all duration-300"
                   style={{ width: `${Math.max(1, schemaPct)}%` }}
-                  title="Tool Schemas"
+                  title="Advertised Schema Footprint (counted once)"
                 />
               )}
-              {inputPct > 0 && (
-                <div
-                  className="h-full bg-zinc-400 dark:bg-zinc-300 transition-all duration-300"
-                  style={{ width: `${Math.max(1, inputPct)}%` }}
-                  title="Request Payloads"
-                />
-              )}
-              {outputPct > 0 && (
+              {execPct > 0 && (
                 <div
                   className="h-full bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${Math.max(1, outputPct)}%` }}
-                  title="Response Payloads"
+                  style={{ width: `${Math.max(1, execPct)}%` }}
+                  title="Execution Traffic (excl. tools/list discovery)"
                 />
               )}
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t cw-border grid grid-cols-3 gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-sky-500 shrink-0" />
+          <div className="mt-4 pt-3 border-t cw-hairline grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="flex items-start gap-2">
+              <span className="size-2 rounded-full bg-sky-500 mt-1 shrink-0" />
               <div>
-                <div className="cw-text-2">Tool Schemas</div>
+                <div className="cw-text-2">Advertised Schemas</div>
                 <div className="font-semibold tabular-nums cw-text">
                   ~{summary.estimatedSchemaTokens.toLocaleString()} tok
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-zinc-400 dark:bg-zinc-300 shrink-0" />
+            <div className="flex items-start gap-2">
+              <span className="size-2 rounded-full bg-emerald-500 mt-1 shrink-0" />
               <div>
-                <div className="cw-text-2">Requests</div>
+                <div className="cw-text-2">Execution Traffic</div>
                 <div className="font-semibold tabular-nums cw-text">
-                  ~{summary.estimatedInputTokens.toLocaleString()} tok
+                  ~{summary.nonSchemaTrafficTokens.toLocaleString()} tok
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
+            <div className="flex items-start gap-2">
+              <span className="size-2 rounded-full bg-zinc-400 mt-1 shrink-0" />
               <div>
-                <div className="cw-text-2">Responses</div>
+                <div className="cw-text-2">Observed Wire Total</div>
                 <div className="font-semibold tabular-nums cw-text">
-                  ~{summary.estimatedOutputTokens.toLocaleString()} tok
+                  ~{summary.observedTrafficTokens.toLocaleString()} tok
+                </div>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="size-2 rounded-full bg-amber-500 mt-1 shrink-0" />
+              <div>
+                <div className="cw-text-2">Potentially Avoidable</div>
+                <div className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                  ~{summary.potentialAvoidableTokens.toLocaleString()} tok
                 </div>
               </div>
             </div>
@@ -274,21 +276,21 @@ export const OverviewView: React.FC<{
       {/* Largest Responses + Live Activity Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b cw-border flex items-center justify-between">
+          <div className="px-4 py-3 border-b cw-hairline flex items-center justify-between">
             <h3 className="text-sm font-semibold cw-text">Largest Responses</h3>
             <span className="text-xs cw-text-muted">Measured payload bytes</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+                <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
                   <th className="py-2.5 px-4 font-medium">Method / Tool</th>
                   <th className="py-2.5 px-4 font-medium text-right">Bytes</th>
                   <th className="py-2.5 px-4 font-medium text-right">Est. Tokens</th>
                   <th className="py-2.5 px-4 font-medium text-right">Duration</th>
                 </tr>
               </thead>
-              <tbody className="divide-y cw-border text-xs">
+              <tbody className="divide-y cw-divide text-xs">
                 {largestResponses.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-8 text-center cw-text-muted">
@@ -323,11 +325,11 @@ export const OverviewView: React.FC<{
         </div>
 
         <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b cw-border flex items-center justify-between">
+          <div className="px-4 py-3 border-b cw-hairline flex items-center justify-between">
             <h3 className="text-sm font-semibold cw-text">Live Activity Timeline</h3>
             <span className="text-xs tabular-nums cw-text-muted">Latest {recentEvents.length}</span>
           </div>
-          <div className="divide-y cw-border max-h-[290px] overflow-y-auto">
+          <div className="divide-y cw-divide max-h-[290px] overflow-y-auto">
             {recentEvents.length === 0 ? (
               <div className="py-10 text-center text-xs cw-text-muted">
                 Waiting for MCP traffic...
@@ -380,18 +382,20 @@ const MetricCell: React.FC<{
   label: string;
   value: string;
   sub: string;
-  accent?: 'emerald' | 'rose';
+  accent?: 'emerald' | 'rose' | 'amber';
 }> = ({ label, value, sub, accent }) => {
   const valColor =
     accent === 'rose'
       ? 'text-rose-600 dark:text-rose-400'
       : accent === 'emerald'
         ? 'text-emerald-600 dark:text-emerald-400'
-        : 'cw-text';
+        : accent === 'amber'
+          ? 'text-amber-600 dark:text-amber-400'
+          : 'cw-text';
   return (
     <div className="px-4 py-3.5">
       <div className="text-xs font-medium cw-text-2 truncate">{label}</div>
-      <div className={`text-[21px] font-semibold tracking-tight tabular-nums mt-1 ${valColor}`}>
+      <div className={`text-[20px] font-semibold tracking-tight tabular-nums mt-1 ${valColor}`}>
         {value}
       </div>
       <div className="text-[11.5px] tabular-nums cw-text-muted mt-0.5 truncate">{sub}</div>
@@ -508,7 +512,6 @@ export const LiveTrafficView: React.FC<{
 
   return (
     <div className="flex flex-col h-[calc(100vh-124px)] min-h-[540px] gap-4">
-      {/* Sans-Serif Filter & Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 cw-surface border cw-border rounded-lg px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <input
@@ -584,11 +587,10 @@ export const LiveTrafficView: React.FC<{
         </div>
       </div>
 
-      {/* Split Pane */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
         <div className="lg:col-span-7 cw-surface border cw-border rounded-lg overflow-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 cw-sidebar z-10 border-b cw-border">
+            <thead className="sticky top-0 cw-sidebar z-10 border-b cw-hairline">
               <tr className="text-xs font-medium cw-text-2">
                 <th className="py-2.5 px-3 font-medium">Time</th>
                 <th className="py-2.5 px-3 font-medium">Method</th>
@@ -599,7 +601,7 @@ export const LiveTrafficView: React.FC<{
                 <th className="py-2.5 px-3 font-medium text-right">Est. Tokens</th>
               </tr>
             </thead>
-            <tbody className="divide-y cw-border text-xs">
+            <tbody className="divide-y cw-divide text-xs">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-14 text-center cw-text-muted">
@@ -656,7 +658,7 @@ export const LiveTrafficView: React.FC<{
             </div>
           ) : (
             <>
-              <div className="px-4 py-3 border-b cw-border flex items-center justify-between gap-2">
+              <div className="px-4 py-3 border-b cw-hairline flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-mono text-xs font-semibold cw-text truncate">
                     {selectedEvent.method}
@@ -671,8 +673,7 @@ export const LiveTrafficView: React.FC<{
                 <StatusBadge status={selectedEvent.status} />
               </div>
 
-              {/* Stripe-Workbench Style Key-Value Summary Strip */}
-              <div className="px-4 py-2.5 border-b cw-border cw-sidebar grid grid-cols-2 gap-x-5 gap-y-1.5 text-xs">
+              <div className="px-4 py-2.5 border-b cw-hairline cw-sidebar grid grid-cols-2 gap-x-5 gap-y-1.5 text-xs">
                 <div className="flex justify-between gap-2">
                   <span className="cw-text-muted">Duration</span>
                   <span className="font-medium tabular-nums cw-text">{formatMs(selectedEvent.durationMs)}</span>
@@ -695,7 +696,7 @@ export const LiveTrafficView: React.FC<{
                 </div>
               </div>
 
-              <div className="flex border-b cw-border px-3 cw-surface">
+              <div className="flex border-b cw-hairline px-3 cw-surface">
                 {(['tree', 'raw', 'timing', 'tokens'] as const).map((tab) => (
                   <button
                     key={tab}
@@ -816,11 +817,14 @@ export const LiveTrafficView: React.FC<{
                     <DetailRow label="Estimated Input Tokens" value={`~${selectedEvent.estimatedInputTokens}`} />
                     <DetailRow label="Estimated Output Tokens" value={`~${selectedEvent.estimatedOutputTokens}`} />
                     <DetailRow label="Redacted Fields" value={String(selectedEvent.redactedFieldsCount)} />
+                    {selectedEvent.requestFingerprint && (
+                      <DetailRow label="Argument Fingerprint" value={`#${selectedEvent.requestFingerprint.slice(0, 8)}`} />
+                    )}
                     <DetailRow
                       label="Repeated Request"
                       value={
                         selectedEvent.isRepeatedRequest
-                          ? `Yes (${selectedEvent.repeatCount ?? 2}x)`
+                          ? `Yes (occurrence #${selectedEvent.repeatCount ?? 2})`
                           : 'No'
                       }
                     />
@@ -840,18 +844,26 @@ export const LiveTrafficView: React.FC<{
 };
 
 const DetailRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="flex items-center justify-between py-2 border-b cw-border">
+  <div className="flex items-center justify-between py-2 border-b cw-hairline">
     <span className="cw-text-2">{label}</span>
     <span className="font-medium tabular-nums cw-text">{value}</span>
   </div>
 );
 
 /* -------------------------------------------------------------------------- */
-/* 3. TOKEN INSPECTOR                                                         */
+/* 3. TOKEN INSPECTOR (SEPARATED ACCOUNTING + CONSOLIDATED REPEAT GROUPS)     */
 /* -------------------------------------------------------------------------- */
 
-export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ snapshot }) => {
-  const { summary, tools, events, opportunities } = snapshot;
+export const TokenInspectorView: React.FC<{
+  snapshot: SessionSnapshot;
+  onSelectEvent?: (id: string) => void;
+}> = ({ snapshot, onSelectEvent }) => {
+  const { summary, tools, events, repeatedGroups, opportunities } = snapshot;
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+
+  const toggleGroup = (fp: string) => {
+    setExpandedGroups((prev) => ({ ...prev, [fp]: !prev[fp] }));
+  };
 
   const rankedSchemas = useMemo(
     () => [...tools].sort((a, b) => b.estimatedTokens - a.estimatedTokens),
@@ -867,24 +879,51 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
         .slice(0, 10),
     [events],
   );
-  const repeatedRequests = useMemo(
-    () => events.filter((e) => e.isRepeatedRequest).slice(-10).reverse(),
-    [events],
-  );
 
   return (
     <div className="space-y-5">
-      <div className="cw-surface border cw-border rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-semibold cw-text">AI Context Intelligence</h2>
-          <p className="text-xs cw-text-2 mt-1">
-            Estimated token consumption across tool schemas, requests, and responses. Values marked
-            with ~ are estimates; byte sizes are measured directly.
-          </p>
+      {/* Separated Token Accounting Band (Zero Double Counting) */}
+      <div className="cw-surface border cw-border rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b cw-hairline flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold cw-text">AI Context &amp; Token Accounting</h2>
+            <p className="text-xs cw-text-2 mt-0.5">
+              Advertised schemas are deduplicated from <code className="font-mono">tools/list</code> wire responses.
+              Cumulative session traffic is compared against your configured budget—not live LLM context occupancy.
+            </p>
+          </div>
+          <span className="text-[11px] font-medium px-2.5 py-1 rounded-md cw-elevated cw-text-2 border cw-border">
+            Deterministic Estimate (~)
+          </span>
         </div>
-        <div className="text-xs font-semibold tabular-nums cw-text cw-elevated border cw-border rounded-md px-3.5 py-2">
-          {summary.estimatedContextPercent.toFixed(1)}% of{' '}
-          {Math.round(summary.contextWindowTokens / 1024)}K window
+
+        <div className="grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x cw-divide">
+          <MetricCell
+            label="Observed Wire Traffic"
+            value={`~${summary.observedTrafficTokens.toLocaleString()}`}
+            sub={`In ~${summary.estimatedInputTokens.toLocaleString()} · Out ~${summary.estimatedOutputTokens.toLocaleString()}`}
+          />
+          <MetricCell
+            label="Advertised Schemas"
+            value={`~${summary.estimatedSchemaTokens.toLocaleString()}`}
+            sub={`${tools.length} advertised ${tools.length === 1 ? 'tool' : 'tools'}`}
+          />
+          <MetricCell
+            label="Execution Traffic"
+            value={`~${summary.nonSchemaTrafficTokens.toLocaleString()}`}
+            sub="Excludes schema discovery"
+          />
+          <MetricCell
+            label="Potentially Avoidable"
+            value={`~${summary.potentialAvoidableTokens.toLocaleString()}`}
+            sub={`${repeatedGroups.reduce((a, g) => a + g.redundantCalls, 0)} redundant calls`}
+            accent={summary.potentialAvoidableTokens > 0 ? 'amber' : undefined}
+          />
+          <MetricCell
+            label="Configured Budget"
+            value={`${Math.round(summary.contextWindowTokens / 1024)}K`}
+            sub={`~${summary.estimatedTotalTokens.toLocaleString()} deduped (${summary.estimatedContextPercent.toFixed(1)}%)`}
+          />
         </div>
       </div>
 
@@ -903,24 +942,25 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b cw-border flex justify-between items-center">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {/* Ranked Schemas */}
+        <div className="xl:col-span-5 cw-surface border cw-border rounded-lg overflow-hidden">
+          <div className="px-4 py-3 border-b cw-hairline flex justify-between items-center">
             <h3 className="text-sm font-semibold cw-text">Most Expensive Tool Schemas</h3>
             <span className="text-xs tabular-nums cw-text-2">
-              Total ~{summary.estimatedSchemaTokens.toLocaleString()} tok
+              ~{summary.estimatedSchemaTokens.toLocaleString()} tok
             </span>
           </div>
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+              <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
                 <th className="py-2.5 px-4 font-medium">Tool</th>
-                <th className="py-2.5 px-4 font-medium">Relative Share</th>
+                <th className="py-2.5 px-4 font-medium">Share</th>
                 <th className="py-2.5 px-4 font-medium text-right">Bytes</th>
                 <th className="py-2.5 px-4 font-medium text-right">Est. Tokens</th>
               </tr>
             </thead>
-            <tbody className="divide-y cw-border text-xs">
+            <tbody className="divide-y cw-divide text-xs">
               {rankedSchemas.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center cw-text-muted">
@@ -933,7 +973,7 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
                   return (
                     <tr key={t.name} className="hover:cw-elevated">
                       <td className="py-2.5 px-4 font-mono cw-text">{t.name}</td>
-                      <td className="py-2.5 px-4 w-32">
+                      <td className="py-2.5 px-4 w-24">
                         <div className="h-1.5 w-full cw-elevated rounded-full overflow-hidden">
                           <div className="h-full bg-sky-500" style={{ width: `${share}%` }} />
                         </div>
@@ -950,59 +990,140 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
           </table>
         </div>
 
-        <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b cw-border flex justify-between items-center">
-            <h3 className="text-sm font-semibold cw-text">Repeated Identical Requests</h3>
-            <span className="text-xs tabular-nums cw-text-2">{repeatedRequests.length} recent</span>
+        {/* Consolidated Repeated Identical Request Groups */}
+        <div className="xl:col-span-7 cw-surface border cw-border rounded-lg overflow-hidden">
+          <div className="px-4 py-3 border-b cw-hairline flex justify-between items-center">
+            <div>
+              <h3 className="text-sm font-semibold cw-text">Consolidated Repeated Requests</h3>
+              <p className="text-[11px] cw-text-muted mt-0.5">
+                Grouped by canonical argument SHA-256 fingerprint (no raw secret retention)
+              </p>
+            </div>
+            <span className="text-xs tabular-nums cw-text-2">
+              {repeatedGroups.length} {repeatedGroups.length === 1 ? 'group' : 'groups'}
+            </span>
           </div>
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
-                <th className="py-2.5 px-4 font-medium">Method / Tool</th>
-                <th className="py-2.5 px-4 font-medium text-right">Occurrences</th>
-                <th className="py-2.5 px-4 font-medium text-right">Est. Tokens</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y cw-border text-xs">
-              {repeatedRequests.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="py-8 text-center cw-text-muted">
-                    No repeated identical requests detected.
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
+                  <th className="py-2.5 px-4 font-medium">Method / Tool</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Total</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Redundant</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Est. Tokens</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Avoidable</th>
                 </tr>
-              ) : (
-                repeatedRequests.map((ev) => (
-                  <tr key={ev.id} className="hover:cw-elevated">
-                    <td className="py-2.5 px-4 font-mono cw-text">{ev.toolName ?? ev.method}</td>
-                    <td className="py-2.5 px-4 text-right tabular-nums font-medium text-amber-500">
-                      {ev.repeatCount ?? 2}x
-                    </td>
-                    <td className="py-2.5 px-4 text-right tabular-nums cw-text-2">
-                      ~{(ev.estimatedInputTokens + ev.estimatedOutputTokens).toLocaleString()}
+              </thead>
+              <tbody className="divide-y cw-divide text-xs">
+                {repeatedGroups.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center cw-text-muted">
+                      No repeated identical requests detected.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  repeatedGroups.map((group: RepeatedRequestGroup) => {
+                    const isExpanded = Boolean(expandedGroups[group.fingerprint]);
+                    return (
+                      <React.Fragment key={group.fingerprint}>
+                        <tr
+                          onClick={() => toggleGroup(group.fingerprint)}
+                          aria-expanded={isExpanded}
+                          className="hover:cw-elevated cursor-pointer transition-colors"
+                        >
+                          <td className="py-2.5 px-4">
+                            <div className="flex items-center gap-2">
+                              <span className="cw-text-muted w-3 inline-block select-none">
+                                {isExpanded ? '▾' : '▸'}
+                              </span>
+                              <span className="font-mono cw-text font-medium">
+                                {group.toolName ?? group.method}
+                              </span>
+                              <span className="font-mono text-[11px] px-1.5 py-0.5 rounded cw-elevated cw-text-muted border cw-border">
+                                #{group.shortHash}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right tabular-nums cw-text font-medium">
+                            {group.totalOccurrences}x
+                          </td>
+                          <td className="py-2.5 px-3 text-right tabular-nums text-amber-600 dark:text-amber-400 font-medium">
+                            {group.redundantCalls}
+                          </td>
+                          <td className="py-2.5 px-3 text-right tabular-nums cw-text-2">
+                            ~{group.estimatedTotalTokens.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-4 text-right tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
+                            ~{group.potentialAvoidableTokens.toLocaleString()}
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr className="cw-sidebar">
+                            <td colSpan={5} className="px-6 py-3">
+                              <div className="text-[11px] font-medium cw-text-2 mb-2">
+                                Chronological Call History ({group.occurrences.length} occurrences)
+                              </div>
+                              <div className="divide-y cw-divide border cw-border rounded-md cw-surface overflow-hidden">
+                                {group.occurrences.map((occ, idx) => (
+                                  <button
+                                    key={occ.eventId}
+                                    type="button"
+                                    onClick={() => onSelectEvent?.(occ.eventId)}
+                                    className="w-full text-left px-3 py-1.5 hover:cw-elevated flex items-center justify-between gap-3 text-[11.5px]"
+                                  >
+                                    <div className="flex items-center gap-2.5">
+                                      <span className="font-mono cw-text-muted">Seq #{occ.seq}</span>
+                                      <span className="tabular-nums cw-text-2">
+                                        {formatTime(occ.timestampIso)}
+                                      </span>
+                                      <span
+                                        className={`text-[10.5px] px-1.5 py-0.5 rounded border ${
+                                          idx === 0
+                                            ? 'cw-elevated cw-text-2 cw-border'
+                                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
+                                        }`}
+                                      >
+                                        {idx === 0 ? 'Initial' : `Redundant #${idx}`}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-3 tabular-nums cw-text-2">
+                                      <span>{formatMs(occ.durationMs)}</span>
+                                      <span>{formatBytes(occ.totalBytes)}</span>
+                                      <span className="cw-text font-medium">
+                                        ~{occ.estimatedTokens.toLocaleString()} tok
+                                      </span>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
       <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b cw-border">
+        <div className="px-4 py-3 border-b cw-hairline">
           <h3 className="text-sm font-semibold cw-text">Largest Responses by Estimated Tokens</h3>
         </div>
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+            <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
               <th className="py-2.5 px-4 font-medium">Time</th>
               <th className="py-2.5 px-4 font-medium">Method / Tool</th>
               <th className="py-2.5 px-4 font-medium text-right">Bytes</th>
               <th className="py-2.5 px-4 font-medium text-right">Est. Output Tokens</th>
-              <th className="py-2.5 px-4 font-medium text-right">Window Share</th>
+              <th className="py-2.5 px-4 font-medium text-right">% of Configured Budget</th>
             </tr>
           </thead>
-          <tbody className="divide-y cw-border text-xs">
+          <tbody className="divide-y cw-divide text-xs">
             {largestResponses.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-8 text-center cw-text-muted">
@@ -1053,7 +1174,7 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
 
   return (
     <div className="space-y-5">
-      <div className="cw-surface border cw-border rounded-lg grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x cw-border overflow-hidden">
+      <div className="cw-surface border cw-border rounded-lg grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x cw-divide overflow-hidden">
         <MetricCell label="Average Latency" value={formatMs(summary.avgLatencyMs)} sub="Monotonic round-trip" />
         <MetricCell label="p95 Latency" value={formatMs(summary.p95LatencyMs)} sub="95th percentile" />
         <MetricCell label="Peak Concurrency" value={String(summary.maxConcurrentRequests)} sub={`${summary.inFlightRequests} currently in-flight`} />
@@ -1061,12 +1182,12 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
       </div>
 
       <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b cw-border">
+        <div className="px-4 py-3 border-b cw-hairline">
           <h3 className="text-sm font-semibold cw-text">Slowest Requests</h3>
         </div>
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+            <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
               <th className="py-2.5 px-4 font-medium">Time</th>
               <th className="py-2.5 px-4 font-medium">Method / Tool</th>
               <th className="py-2.5 px-4 font-medium">Status</th>
@@ -1075,7 +1196,7 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
               <th className="py-2.5 px-4 font-medium text-right">Bytes</th>
             </tr>
           </thead>
-          <tbody className="divide-y cw-border text-xs">
+          <tbody className="divide-y cw-divide text-xs">
             {slowCalls.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-8 text-center cw-text-muted">
@@ -1114,12 +1235,12 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
 
       {tools.length > 0 && (
         <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b cw-border">
+          <div className="px-4 py-3 border-b cw-hairline">
             <h3 className="text-sm font-semibold cw-text">Per-Tool Latency &amp; Call Frequency</h3>
           </div>
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+              <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
                 <th className="py-2.5 px-4 font-medium">Tool</th>
                 <th className="py-2.5 px-4 font-medium text-right">Calls</th>
                 <th className="py-2.5 px-4 font-medium text-right">Errors</th>
@@ -1127,7 +1248,7 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
                 <th className="py-2.5 px-4 font-medium text-right">p95 Latency</th>
               </tr>
             </thead>
-            <tbody className="divide-y cw-border text-xs">
+            <tbody className="divide-y cw-divide text-xs">
               {tools.map((t) => (
                 <tr key={t.name} className="hover:cw-elevated">
                   <td className="py-2.5 px-4 font-mono cw-text">{t.name}</td>
@@ -1151,14 +1272,14 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
 
 export const ToolsView: React.FC<{ snapshot: SessionSnapshot }> = ({ snapshot }) => (
   <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-    <div className="px-4 py-3.5 border-b cw-border flex justify-between items-center">
+    <div className="px-4 py-3.5 border-b cw-hairline flex justify-between items-center">
       <h3 className="text-sm font-semibold cw-text">Tool Inventory &amp; Execution Summary</h3>
       <span className="text-xs tabular-nums cw-text-muted">{snapshot.tools.length} tools</span>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+          <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
             <th className="py-2.5 px-4 font-medium">Tool Name</th>
             <th className="py-2.5 px-4 font-medium text-right">Schema Bytes</th>
             <th className="py-2.5 px-4 font-medium text-right">Est. Schema Tokens</th>
@@ -1168,7 +1289,7 @@ export const ToolsView: React.FC<{ snapshot: SessionSnapshot }> = ({ snapshot })
             <th className="py-2.5 px-4 font-medium text-right">Total Output</th>
           </tr>
         </thead>
-        <tbody className="divide-y cw-border text-xs">
+        <tbody className="divide-y cw-divide text-xs">
           {snapshot.tools.length === 0 ? (
             <tr>
               <td colSpan={7} className="py-12 text-center cw-text-muted">
@@ -1220,13 +1341,13 @@ export const ErrorsView: React.FC<{
 
   return (
     <div className="cw-surface border cw-border rounded-lg overflow-hidden">
-      <div className="px-4 py-3.5 border-b cw-border flex justify-between items-center">
+      <div className="px-4 py-3.5 border-b cw-hairline flex justify-between items-center">
         <h3 className="text-sm font-semibold cw-text">Protocol, Tool &amp; Transport Errors</h3>
         <span className="text-xs tabular-nums cw-text-muted">{errorEvents.length} errors</span>
       </div>
       <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="border-b cw-border text-xs font-medium cw-text-2 cw-sidebar">
+          <tr className="border-b cw-hairline text-xs font-medium cw-text-2 cw-sidebar">
             <th className="py-2.5 px-4 font-medium">Time</th>
             <th className="py-2.5 px-4 font-medium">Classification</th>
             <th className="py-2.5 px-4 font-medium">Method / Tool</th>
@@ -1234,7 +1355,7 @@ export const ErrorsView: React.FC<{
             <th className="py-2.5 px-4 font-medium">Message</th>
           </tr>
         </thead>
-        <tbody className="divide-y cw-border text-xs">
+        <tbody className="divide-y cw-divide text-xs">
           {errorEvents.length === 0 ? (
             <tr>
               <td colSpan={5} className="py-12 text-center cw-text-muted">
@@ -1277,7 +1398,7 @@ export const SessionsView: React.FC<{
   return (
     <div className="space-y-4 max-w-3xl">
       <div className="cw-surface border cw-border rounded-lg p-5 space-y-2 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b cw-border pb-3.5 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b cw-hairline pb-3.5 mb-2">
           <div>
             <h3 className="text-base font-semibold cw-text">Active Session Metadata</h3>
             <p className="text-xs cw-text-2 mt-0.5">
@@ -1363,7 +1484,7 @@ export const SettingsView: React.FC<{
           </p>
         </div>
 
-        <label className="flex items-center justify-between gap-4 py-3 border-t cw-border cursor-pointer">
+        <label className="flex items-center justify-between gap-4 py-3 border-t cw-hairline cursor-pointer">
           <div>
             <div className="text-sm font-medium cw-text">Opt-In Payload Capture</div>
             <div className="text-xs cw-text-2 mt-0.5">
@@ -1379,7 +1500,7 @@ export const SettingsView: React.FC<{
           />
         </label>
 
-        <label className="flex items-center justify-between gap-4 py-3 border-t cw-border cursor-pointer">
+        <label className="flex items-center justify-between gap-4 py-3 border-t cw-hairline cursor-pointer">
           <div>
             <div className="text-sm font-medium cw-text">Automatic Secret Redaction</div>
             <div className="text-xs cw-text-2 mt-0.5">
@@ -1398,9 +1519,9 @@ export const SettingsView: React.FC<{
 
       <div className="cw-surface border cw-border rounded-lg p-5 space-y-4">
         <div>
-          <h3 className="text-base font-semibold cw-text">Context Window &amp; Thresholds</h3>
+          <h3 className="text-base font-semibold cw-text">Configured Context Budget &amp; Thresholds</h3>
           <p className="text-xs cw-text-2 mt-1">
-            Configure target model context window size for estimated consumption percentages.
+            Configure target context budget for session traffic comparisons (not live model context occupancy).
           </p>
         </div>
 
@@ -1426,7 +1547,7 @@ export const SettingsView: React.FC<{
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
           <div>
-            <label className="block text-xs font-medium cw-text-2 mb-1.5">Custom Window (tokens)</label>
+            <label className="block text-xs font-medium cw-text-2 mb-1.5">Custom Budget (tokens)</label>
             <input
               type="number"
               min={1024}
