@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ObservabilityEngine } from '../observability/store.js';
 import {
+  SESSION_COOKIE_NAME,
   extractBearerOrQueryToken,
   generateSessionToken,
   isAllowedLoopbackOrigin,
@@ -25,24 +27,46 @@ export interface DashboardServerOptions {
   port?: number;
   uiDir?: string;
   token?: string;
+  onShutdownRequest?: () => void;
 }
 
 export class DashboardServer {
   private readonly engine: ObservabilityEngine;
   private readonly requestedPort: number;
   private readonly uiDir: string;
+  private readonly onShutdownRequest: (() => void) | undefined;
   readonly token: string;
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private boundPort = 0;
   private clients = new Set<WebSocket>();
+  /** Ephemeral single-use launch codes -> expiry epoch ms (prevents tokens in logs, terminal, or URL bar) */
+  private launchCodes = new Map<string, number>();
 
   constructor(options: DashboardServerOptions) {
     this.engine = options.engine;
     this.requestedPort = options.port ?? 4319;
     this.token = options.token ?? generateSessionToken();
-    this.uiDir =
-      options.uiDir ?? path.resolve(import.meta.dirname, '..', 'ui');
+    this.uiDir = options.uiDir ?? path.resolve(import.meta.dirname, '..', 'ui');
+    this.onShutdownRequest = options.onShutdownRequest;
+  }
+
+  getPort(): number {
+    return this.boundPort;
+  }
+
+  /**
+   * Issues a short-lived (30s), single-use launch URL that exchanges for an
+   * HttpOnly; SameSite=Strict loopback cookie and redirects to `/`.
+   */
+  issueLaunchUrl(ttlMs = 30000): string {
+    const now = Date.now();
+    for (const [k, exp] of this.launchCodes.entries()) {
+      if (exp <= now) this.launchCodes.delete(k);
+    }
+    const code = crypto.randomBytes(24).toString('hex');
+    this.launchCodes.set(code, now + ttlMs);
+    return `http://127.0.0.1:${this.boundPort}/auth/launch/${code}`;
   }
 
   async start(): Promise<{ host: string; port: number; url: string; token: string }> {
@@ -82,7 +106,7 @@ export class DashboardServer {
           ws.on('close', () => this.clients.delete(ws));
           ws.on('error', () => this.clients.delete(ws));
           try {
-            ws.send(JSON.stringify({ type: 'snapshot', data: this.engine.getSnapshot() }));
+            ws.send(JSON.stringify({ type: 'snapshot', data: this.getSnapshotWithCapabilities() }));
           } catch {
             // ignore
           }
@@ -105,7 +129,7 @@ export class DashboardServer {
         });
       });
       this.engine.on('clear', () => {
-        this.broadcast({ type: 'snapshot', data: this.engine.getSnapshot() });
+        this.broadcast({ type: 'snapshot', data: this.getSnapshotWithCapabilities() });
       });
 
       server.on('error', (err) => reject(err));
@@ -120,6 +144,13 @@ export class DashboardServer {
         });
       });
     });
+  }
+
+  private getSnapshotWithCapabilities() {
+    return {
+      ...this.engine.getSnapshot(),
+      canShutdown: Boolean(this.onShutdownRequest),
+    };
   }
 
   async stop(): Promise<void> {
@@ -160,6 +191,7 @@ export class DashboardServer {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data:;",
@@ -179,12 +211,46 @@ export class DashboardServer {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = url.pathname;
 
+    // Unauthenticated minimal liveness probe (exposes zero session data or tokens)
+    if (req.method === 'GET' && pathname === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ product: 'codewrks-trace', status: 'ok' }));
+      return;
+    }
+
+    // Single-use launch handoff -> sets HttpOnly SameSite=Strict cookie & redirects to /
+    if (req.method === 'GET' && pathname.startsWith('/auth/launch/')) {
+      const code = pathname.slice('/auth/launch/'.length).trim();
+      const expiry = this.launchCodes.get(code);
+      this.launchCodes.delete(code);
+      if (!code || !expiry || expiry < Date.now()) {
+        res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Launch link expired or already used. Re-open from CODEWRKS Trace.app.');
+        return;
+      }
+      res.writeHead(302, {
+        'Set-Cookie': `${SESSION_COOKIE_NAME}=${encodeURIComponent(this.token)}; HttpOnly; SameSite=Strict; Path=/`,
+        Location: '/',
+      });
+      res.end();
+      return;
+    }
+
     if (pathname.startsWith('/api/')) {
       const provided = extractBearerOrQueryToken(req);
       if (!verifySessionToken(provided, this.token)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Unauthorized: invalid or missing session token' }));
         return;
+      }
+      // Enforce custom header on cookie-authenticated POST mutations (defense-in-depth against local form CSRF)
+      if (req.method === 'POST' && !req.headers.authorization) {
+        const xrw = req.headers['x-requested-with'];
+        if (xrw !== 'codewrks-trace') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Missing X-Requested-With header' }));
+          return;
+        }
       }
       this.handleApi(req, res, pathname);
       return;
@@ -196,7 +262,7 @@ export class DashboardServer {
   private handleApi(req: IncomingMessage, res: ServerResponse, pathname: string): void {
     if (req.method === 'GET' && pathname === '/api/snapshot') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(this.engine.getSnapshot()));
+      res.end(JSON.stringify(this.getSnapshotWithCapabilities()));
       return;
     }
 
@@ -214,6 +280,18 @@ export class DashboardServer {
       this.engine.clear();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/shutdown') {
+      if (!this.onShutdownRequest) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Shutdown endpoint not enabled for this mode' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, shuttingDown: true }));
+      setImmediate(() => this.onShutdownRequest?.());
       return;
     }
 
@@ -241,7 +319,7 @@ export class DashboardServer {
           }
           const updated = this.engine.updateConfig(patch);
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ config: updated, snapshot: this.engine.getSnapshot() }));
+          res.end(JSON.stringify({ config: updated, snapshot: this.getSnapshotWithCapabilities() }));
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Invalid settings payload' }));
@@ -271,7 +349,7 @@ export class DashboardServer {
     if (!fs.existsSync(targetFile)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(
-        '<!doctype html><html><body style="background:#0c0d0f;color:#e4e4e7;font-family:monospace;padding:24px;"><h2>CODEWRKS Trace</h2><p>UI bundle not found. Run <code>npm run build:ui</code>.</p></body></html>',
+        '<!doctype html><html><body style="background:#0c0d0f;color:#e4e4e7;font-family:sans-serif;padding:24px;"><h2>CODEWRKS Trace</h2><p>UI bundle not found. Run <code>npm run build:ui</code>.</p></body></html>',
       );
       return;
     }

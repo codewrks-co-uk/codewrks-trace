@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -200,4 +200,124 @@ test('CLI binary responds to --version', () => {
   const cliPath = path.resolve(import.meta.dirname, '..', 'dist', 'cli.js');
   const out = execFileSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8' });
   assert.equal(out.trim(), '0.1.0');
+});
+
+test('DashboardServer supports single-use launch cookie handoff, CSRF header enforcement & controlled shutdown', async () => {
+  const engine = new ObservabilityEngine({ transport: 'stdio', capturePayloads: false });
+  let shutdownCalled = false;
+  const dash = new DashboardServer({
+    engine,
+    port: 0,
+    onShutdownRequest: () => {
+      shutdownCalled = true;
+    },
+  });
+  const info = await dash.start();
+
+  try {
+    // 1. Health probe returns status without leaking token
+    const healthRes = await fetch(`http://127.0.0.1:${info.port}/healthz`);
+    assert.equal(healthRes.status, 200);
+    const healthBody = await healthRes.text();
+    assert.doesNotMatch(healthBody, new RegExp(info.token));
+
+    // 2. Single-use launch URL exchanges for HttpOnly SameSite=Strict cookie and 302 redirect
+    const launchUrl = dash.issueLaunchUrl();
+    assert.doesNotMatch(launchUrl, new RegExp(info.token));
+
+    const exchangeRes = await fetch(launchUrl, { redirect: 'manual' });
+    assert.equal(exchangeRes.status, 302);
+    assert.equal(exchangeRes.headers.get('location'), '/');
+    const setCookie = exchangeRes.headers.get('set-cookie') ?? '';
+    assert.match(setCookie, /cw_trace_auth=/);
+    assert.match(setCookie, /HttpOnly/);
+    assert.match(setCookie, /SameSite=Strict/);
+    const cookieHeader = setCookie.split(';')[0] ?? '';
+
+    // 3. Replaying the same single-use launch URL is rejected (401)
+    const replayRes = await fetch(launchUrl, { redirect: 'manual' });
+    assert.equal(replayRes.status, 401);
+
+    // 4. Cookie authenticates GET /api/snapshot and WebSocket /ws
+    const snapRes = await fetch(`http://127.0.0.1:${info.port}/api/snapshot`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(snapRes.status, 200);
+    const snapJson = (await snapRes.json()) as { canShutdown?: boolean };
+    assert.equal(snapJson.canShutdown, true);
+
+    const wsMsg = await new Promise<string>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${info.port}/ws`, {
+        headers: { Cookie: cookieHeader, Origin: `http://127.0.0.1:${info.port}` },
+      });
+      ws.on('message', (data) => {
+        ws.close();
+        resolve(data.toString('utf8'));
+      });
+      ws.on('error', reject);
+    });
+    assert.match(wsMsg, /"type":"snapshot"/);
+
+    // 5. Cookie-authenticated POST without X-Requested-With is blocked (403 CSRF defense)
+    const csrfBlocked = await fetch(`http://127.0.0.1:${info.port}/api/clear`, {
+      method: 'POST',
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(csrfBlocked.status, 403);
+
+    // 6. Cookie-authenticated POST /api/shutdown with X-Requested-With succeeds
+    const stopRes = await fetch(`http://127.0.0.1:${info.port}/api/shutdown`, {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-Requested-With': 'codewrks-trace' },
+    });
+    assert.equal(stopRes.status, 200);
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(shutdownCalled, true);
+  } finally {
+    await dash.stop();
+  }
+});
+
+test('CLI demo --desktop-ipc emits READY/LAUNCH_URL without printing tokens and exits cleanly on STOP', async () => {
+  const cliPath = path.resolve(import.meta.dirname, '..', 'dist', 'cli.js');
+  const child = spawn(process.execPath, [cliPath, 'demo', '--desktop-ipc', '--port', '0'], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  let stdoutText = '';
+  let stderrText = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => {
+    stdoutText += chunk;
+  });
+  child.stderr.on('data', (chunk: string) => {
+    stderrText += chunk;
+  });
+
+  const waitForMatch = async (re: RegExp) => {
+    const deadline = Date.now() + 5000;
+    while (!re.test(stdoutText) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const m = stdoutText.match(re);
+    assert.ok(m, `Timed out waiting for ${String(re)} in stdout: ${stdoutText}`);
+    return m;
+  };
+
+  const readyMatch = await waitForMatch(/^READY (\d+)$/m);
+  const port = Number(readyMatch[1]);
+  assert.ok(port > 0);
+
+  child.stdin.write('OPEN\n');
+  const launchMatch = await waitForMatch(/^LAUNCH_URL (http:\/\/127\.0\.0\.1:\d+\/auth\/launch\/[0-9a-f]{48})$/m);
+  assert.ok(launchMatch[1]);
+  assert.doesNotMatch(stdoutText, /\?token=/);
+  assert.equal(stderrText, '');
+
+  child.stdin.write('STOP\n');
+  const exitCode = await new Promise<number | null>((resolve) => {
+    child.on('exit', (code) => resolve(code));
+  });
+  assert.equal(exitCode, 0);
 });

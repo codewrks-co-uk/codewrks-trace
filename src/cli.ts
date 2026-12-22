@@ -45,6 +45,7 @@ interface ParsedArgs {
   maxEvents: number;
   maxPayloadBytes: number;
   quiet: boolean;
+  desktopIpc: boolean;
   command?: string;
   commandArgs: string[];
 }
@@ -60,6 +61,7 @@ function parseCliArgs(argv: string[]): ParsedArgs {
     maxEvents: 2000,
     maxPayloadBytes: 262144,
     quiet: false,
+    desktopIpc: false,
     commandArgs: [],
   };
 
@@ -119,6 +121,11 @@ function parseCliArgs(argv: string[]): ParsedArgs {
       continue;
     }
     if (arg === '--quiet') {
+      result.quiet = true;
+      continue;
+    }
+    if (arg === '--desktop-ipc') {
+      result.desktopIpc = true;
       result.quiet = true;
       continue;
     }
@@ -254,13 +261,23 @@ async function main(): Promise<void> {
     maxPayloadBytes: args.maxPayloadBytes,
   });
 
+  let shuttingDown = false;
   const dashboard = new DashboardServer({
     engine,
     port: args.port,
+    ...(args.mode === 'demo'
+      ? {
+          onShutdownRequest: () => {
+            if (shuttingDown) return;
+            shuttingDown = true;
+            void dashboard.stop().then(() => process.exit(0));
+          },
+        }
+      : {}),
   });
   const dashInfo = await dashboard.start();
 
-  if (!args.quiet) {
+  if (!args.quiet && !args.desktopIpc) {
     process.stderr.write(`[CODEWRKS Trace] Dashboard (loopback): ${dashInfo.url}\n`);
     process.stderr.write(
       `[CODEWRKS Trace] Mode: ${args.mode} | Payloads: ${args.capturePayloads ? 'opt-in (redacted)' : 'metadata-only'} | Context window: ${args.contextWindowTokens} tokens\n`,
@@ -269,15 +286,42 @@ async function main(): Promise<void> {
 
   if (args.mode === 'demo') {
     await runDemo(engine);
-    if (!args.quiet) {
-      process.stderr.write('[CODEWRKS Trace] Demo traffic loaded. Press Ctrl+C to exit.\n');
-    }
     const shutdown = async () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
       await dashboard.stop();
       process.exit(0);
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
+
+    if (args.desktopIpc) {
+      process.stdout.write(`READY ${dashInfo.port}\n`);
+      let ipcBuf = '';
+      process.stdin.setEncoding('utf8');
+      process.stdin.on('data', (chunk: string) => {
+        ipcBuf += chunk;
+        let nl = ipcBuf.indexOf('\n');
+        while (nl !== -1) {
+          const cmd = ipcBuf.slice(0, nl).trim();
+          ipcBuf = ipcBuf.slice(nl + 1);
+          if (cmd === 'OPEN') {
+            process.stdout.write(`LAUNCH_URL ${dashboard.issueLaunchUrl()}\n`);
+          } else if (cmd === 'STOP') {
+            void shutdown();
+          }
+          nl = ipcBuf.indexOf('\n');
+        }
+      });
+      process.stdin.on('end', () => {
+        void shutdown();
+      });
+      return;
+    }
+
+    if (!args.quiet) {
+      process.stderr.write('[CODEWRKS Trace] Demo traffic loaded. Press Ctrl+C to exit.\n');
+    }
     return;
   }
 

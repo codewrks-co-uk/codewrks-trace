@@ -137,6 +137,10 @@ function getInitialToken(): string {
   const q = params.get('token');
   if (q) {
     sessionStorage.setItem('cw_trace_token', q);
+    params.delete('token');
+    const cleanSearch = params.toString();
+    const cleanUrl = window.location.pathname + (cleanSearch ? `?${cleanSearch}` : '') + window.location.hash;
+    window.history.replaceState(null, '', cleanUrl);
     return q;
   }
   return sessionStorage.getItem('cw_trace_token') ?? '';
@@ -162,6 +166,9 @@ function getInitialTheme(): 'dark' | 'light' {
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string>(getInitialToken);
+  const [cookieAuthed, setCookieAuthed] = useState<boolean>(false);
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const [serverStopped, setServerStopped] = useState<boolean>(false);
   const [tokenInput, setTokenInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
@@ -193,23 +200,37 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const fetchSnapshot = useCallback(async (tok: string) => {
-    const res = await fetch('/api/snapshot', {
-      headers: { Authorization: `Bearer ${tok}` },
-    });
-    if (res.status === 401 || res.status === 403) {
-      throw new Error('Unauthorized: invalid session token');
-    }
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const data = (await res.json()) as SessionSnapshot;
-    setSnapshot(data);
-    setAuthError(null);
-  }, []);
+  const buildAuthHeaders = useCallback(
+    (tok: string, extra?: Record<string, string>): Record<string, string> => ({
+      'X-Requested-With': 'codewrks-trace',
+      ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+      ...extra,
+    }),
+    [],
+  );
+
+  const fetchSnapshot = useCallback(
+    async (tok: string) => {
+      const res = await fetch('/api/snapshot', {
+        credentials: 'same-origin',
+        headers: buildAuthHeaders(tok),
+      });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Unauthorized: session authentication required');
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as SessionSnapshot;
+      setSnapshot(data);
+      if (!tok) setCookieAuthed(true);
+      setAuthError(null);
+    },
+    [buildAuthHeaders],
+  );
 
   useEffect(() => {
-    if (!token) return;
+    if (serverStopped) return;
     let cancelled = false;
     let ws: WebSocket | null = null;
     let reconnectTimer: number | undefined;
@@ -217,16 +238,21 @@ export const App: React.FC = () => {
     const connect = async () => {
       try {
         await fetchSnapshot(token);
+        if (!cancelled) setAuthChecked(true);
       } catch (err) {
         if (!cancelled) {
-          setAuthError(err instanceof Error ? err.message : 'Authentication failed');
+          setAuthChecked(true);
+          if (token) {
+            setAuthError(err instanceof Error ? err.message : 'Authentication failed');
+          }
         }
         return;
       }
 
       if (cancelled) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`);
+      const wsQuery = token ? `?token=${encodeURIComponent(token)}` : '';
+      ws = new WebSocket(`${proto}//${window.location.host}/ws${wsQuery}`);
 
       ws.onopen = () => {
         if (!cancelled) setConnected(true);
@@ -288,25 +314,22 @@ export const App: React.FC = () => {
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       if (ws) ws.close();
     };
-  }, [token, fetchSnapshot]);
+  }, [token, serverStopped, fetchSnapshot]);
 
   const handleClear = async () => {
-    if (!token) return;
     await fetch('/api/clear', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(token),
     });
     await fetchSnapshot(token);
   };
 
   const handleSaveSettings = async (patch: Partial<TraceConfig>) => {
-    if (!token) return;
     const res = await fetch('/api/settings', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(token, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(patch),
     });
     if (res.ok) {
@@ -316,8 +339,22 @@ export const App: React.FC = () => {
   };
 
   const handleExportJsonl = () => {
-    if (!token) return;
-    window.open(`/api/export.jsonl?token=${encodeURIComponent(token)}`, '_blank', 'noopener');
+    const q = token ? `?token=${encodeURIComponent(token)}` : '';
+    window.open(`/api/export.jsonl${q}`, '_blank', 'noopener');
+  };
+
+  const handleShutdown = async () => {
+    try {
+      await fetch('/api/shutdown', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: buildAuthHeaders(token),
+      });
+    } catch {
+      // ignore connection close during shutdown
+    }
+    setServerStopped(true);
+    setConnected(false);
   };
 
   const handleSelectEvent = (id: string) => {
@@ -325,7 +362,33 @@ export const App: React.FC = () => {
     setTab('traffic');
   };
 
-  if (!token || authError) {
+  if (serverStopped) {
+    return (
+      <div className="min-h-screen cw-bg flex items-center justify-center p-6 font-sans-ui">
+        <div className="w-full max-w-md cw-surface border cw-border rounded-lg p-7 space-y-4 text-center">
+          <div className="flex justify-center">
+            <CodewrksLogo className="size-12" />
+          </div>
+          <h1 className="text-base font-semibold cw-text">CODEWRKS Trace Stopped</h1>
+          <p className="text-xs cw-text-2 leading-relaxed">
+            The local demo server has shut down cleanly. Double-click{' '}
+            <span className="font-medium cw-text">CODEWRKS Trace.app</span> on your Desktop whenever
+            you want to start a fresh session.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authChecked && !snapshot) {
+    return (
+      <div className="min-h-screen cw-bg flex items-center justify-center p-6 font-sans-ui">
+        <div className="text-xs cw-text-muted">Connecting to CODEWRKS Trace...</div>
+      </div>
+    );
+  }
+
+  if ((!token && !cookieAuthed) || authError) {
     return (
       <div className="min-h-screen cw-bg flex items-center justify-center p-6 font-sans-ui">
         <form
@@ -561,6 +624,15 @@ export const App: React.FC = () => {
             >
               {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
             </button>
+            {snapshot?.canShutdown && (
+              <button
+                type="button"
+                onClick={handleShutdown}
+                className="px-3 py-1 rounded-md cw-elevated text-rose-600 dark:text-rose-400 font-medium border cw-border hover:border-rose-500/50 transition-colors"
+              >
+                Stop Demo
+              </button>
+            )}
           </div>
         </header>
 

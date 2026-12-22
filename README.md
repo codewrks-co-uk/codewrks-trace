@@ -39,6 +39,12 @@ npx -y @codewrks/trace demo --port 4319 --capture-payloads
 
 Open the authenticated loopback URL printed to `stderr` (e.g. `http://127.0.0.1:4319/?token=<64-char-hex-token>`).
 
+On macOS, contributors can also build a standalone native Desktop application (`~/Desktop/CODEWRKS Trace.app`) that resolves Node.js automatically from Finder and authenticates via a single-use `HttpOnly` loopback cookie without exposing tokens in logs or Terminal windows:
+
+```bash
+./macos/build-desktop-app.sh
+```
+
 ---
 
 ## CLI Reference

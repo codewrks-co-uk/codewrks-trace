@@ -147,4 +147,5 @@ export interface SessionSnapshot {
   repeatedGroups: RepeatedRequestGroup[];
   opportunities: ContextOpportunity[];
   config: TraceConfig;
+  canShutdown?: boolean;
 }
