@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { TraceLogo } from './components/TraceLogo';
 import {
   ErrorsView,
   LiveTrafficView,
@@ -238,18 +239,21 @@ export const App: React.FC = () => {
           }}
           className="w-full max-w-md cw-surface border cw-border rounded-md p-6 space-y-4"
         >
-          <div>
-            <div className="font-mono text-xs uppercase tracking-widest cw-text-2">
-              CODEWRKS Trace
+          <div className="flex items-center gap-2.5">
+            <TraceLogo className="size-7 text-[#0284C7] dark:text-[#00E5FF] shrink-0" />
+            <div>
+              <div className="font-mono text-xs uppercase tracking-widest cw-text-2">
+                CODEWRKS Trace
+              </div>
+              <h1 className="text-base font-semibold cw-text mt-0.5">
+                Session Authentication Required
+              </h1>
             </div>
-            <h1 className="text-base font-semibold cw-text mt-1">
-              Session Authentication Required
-            </h1>
-            <p className="text-xs cw-text-2 mt-1">
-              Paste the per-session access token printed to stderr when starting{' '}
-              <code className="cw-text">codewrks-trace</code>.
-            </p>
           </div>
+          <p className="text-xs cw-text-2">
+            Paste the per-session access token printed to stderr when starting{' '}
+            <code className="cw-text">codewrks-trace</code>.
+          </p>
           {authError && (
             <div className="text-xs font-mono text-rose-500 bg-rose-500/10 border border-rose-500/25 rounded px-3 py-2">
               {authError}
@@ -281,15 +285,18 @@ export const App: React.FC = () => {
       {/* Slim Monochrome Sidebar */}
       <aside className="w-52 shrink-0 cw-sidebar border-r cw-border flex flex-col justify-between">
         <div>
-          <div className="px-4 py-3.5 border-b cw-border">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold tracking-wider cw-text">
-                CODEWRKS TRACE
-              </span>
-              <span className="font-mono text-[10px] cw-text-muted">v0.1.0</span>
-            </div>
-            <div className="text-[11px] cw-text-muted mt-0.5 truncate">
-              MCP Context &amp; Perf
+          <div className="px-3.5 py-3 border-b cw-border flex items-center gap-2.5">
+            <TraceLogo className="size-6 text-[#0284C7] dark:text-[#00E5FF] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-xs font-semibold tracking-wider cw-text truncate">
+                  CODEWRKS TRACE
+                </span>
+                <span className="font-mono text-[10px] cw-text-muted">v0.1.0</span>
+              </div>
+              <div className="text-[11px] cw-text-muted truncate">
+                MCP Context &amp; Perf
+              </div>
             </div>
           </div>
 
@@ -325,10 +332,28 @@ export const App: React.FC = () => {
           </nav>
         </div>
 
-        <div className="p-3 border-t cw-border space-y-2 text-[11px]">
+        <div className="p-3 border-t cw-border space-y-2.5 text-[11px]">
+          {summary && (
+            <div className="cw-surface border cw-border rounded-md p-2.5 space-y-1.5 font-mono text-[10px]">
+              <div className="flex items-center justify-between cw-text-2">
+                <span>Context Est.</span>
+                <span className="cw-text">{summary.estimatedContextPercent.toFixed(1)}%</span>
+              </div>
+              <div className="h-1 w-full cw-elevated rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#0284C7] dark:bg-[#00E5FF] transition-all duration-300"
+                  style={{ width: `${Math.min(100, summary.estimatedContextPercent)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between cw-text-muted pt-0.5">
+                <span>Buffer</span>
+                <span>{summary.storedEvents}/{summary.maxEvents}</span>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2 font-mono cw-text-2">
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`size-2 rounded-full ${
                 connected ? 'bg-emerald-500' : 'bg-amber-500'
               }`}
             />

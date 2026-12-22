@@ -278,6 +278,17 @@ export const LiveTrafficView: React.FC<{
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'seq_desc' | 'duration_desc' | 'bytes_desc' | 'tokens_desc'>('seq_desc');
   const [detailTab, setDetailTab] = useState<'tree' | 'raw' | 'timing' | 'tokens'>('tree');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyJson = (key: string, value: unknown) => {
+    try {
+      navigator.clipboard?.writeText(JSON.stringify(value, null, 2));
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -371,6 +382,18 @@ export const LiveTrafficView: React.FC<{
             <option value="bytes_desc">Largest bytes</option>
             <option value="tokens_desc">Most est. tokens</option>
           </select>
+          {(search.trim() !== '' || statusFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setStatusFilter('all');
+              }}
+              className="px-2 py-1 rounded text-[11px] font-mono cw-text-2 hover:cw-text border cw-border"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -484,6 +507,25 @@ export const LiveTrafficView: React.FC<{
                 <StatusBadge status={selectedEvent.status} />
               </div>
 
+              <div className="px-3.5 py-2.5 border-b cw-border cw-sidebar/40 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] font-mono">
+                <div className="flex justify-between gap-2">
+                  <span className="cw-text-muted">Duration</span>
+                  <span className="cw-text">{formatMs(selectedEvent.durationMs)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="cw-text-muted">Payload</span>
+                  <span className="cw-text">{formatBytes(selectedEvent.requestBytes + selectedEvent.responseBytes)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="cw-text-muted">Est. Tokens</span>
+                  <span className="cw-text">~{selectedEvent.estimatedInputTokens + selectedEvent.estimatedOutputTokens}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="cw-text-muted">Timestamp</span>
+                  <span className="cw-text">{formatTime(selectedEvent.timestampIso)}</span>
+                </div>
+              </div>
+
               <div className="flex border-b cw-border px-2 cw-sidebar">
                 {(['tree', 'raw', 'timing', 'tokens'] as const).map((tab) => (
                   <button
@@ -524,8 +566,18 @@ export const LiveTrafficView: React.FC<{
                       <>
                         {selectedEvent.requestPayload !== undefined && (
                           <div>
-                            <div className="text-[10px] font-mono uppercase cw-text-muted mb-1">
-                              Request Payload (Redacted)
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-[10px] font-mono uppercase cw-text-muted">
+                                Request Payload (Redacted)
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Copy request JSON"
+                                onClick={() => handleCopyJson('req', selectedEvent.requestPayload)}
+                                className="text-[10px] font-mono px-1.5 py-0.5 rounded border cw-border cw-text-2 hover:cw-text"
+                              >
+                                {copiedKey === 'req' ? 'Copied' : 'Copy'}
+                              </button>
                             </div>
                             <div className="cw-bg border cw-border rounded p-2 overflow-x-auto">
                               <JsonTree data={selectedEvent.requestPayload} />
@@ -534,8 +586,18 @@ export const LiveTrafficView: React.FC<{
                         )}
                         {selectedEvent.responsePayload !== undefined && (
                           <div>
-                            <div className="text-[10px] font-mono uppercase cw-text-muted mb-1">
-                              Response Payload (Redacted)
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-[10px] font-mono uppercase cw-text-muted">
+                                Response Payload (Redacted)
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Copy response JSON"
+                                onClick={() => handleCopyJson('res', selectedEvent.responsePayload)}
+                                className="text-[10px] font-mono px-1.5 py-0.5 rounded border cw-border cw-text-2 hover:cw-text"
+                              >
+                                {copiedKey === 'res' ? 'Copied' : 'Copy'}
+                              </button>
                             </div>
                             <div className="cw-bg border cw-border rounded p-2 overflow-x-auto">
                               <JsonTree data={selectedEvent.responsePayload} />
