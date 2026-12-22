@@ -14,6 +14,7 @@ export type EventKind = 'request' | 'response' | 'notification' | 'error' | 'tra
 export type EventStatus =
   | 'pending'
   | 'ok'
+  | 'input_required'
   | 'tool_error'
   | 'protocol_error'
   | 'transport_error'
@@ -33,6 +34,7 @@ export interface JsonRpcMessage {
   method?: string;
   params?: unknown;
   result?: unknown;
+  _meta?: Record<string, unknown>;
   error?: {
     code: number;
     message: string;
@@ -68,6 +70,9 @@ export interface TraceEvent {
   repeatCount?: number;
   isOversizedResponse?: boolean;
   isSlowTool?: boolean;
+  protocolVersionHint?: string;
+  cacheTtlMs?: number;
+  cacheScope?: string;
   requestPayload?: unknown;
   responsePayload?: unknown;
   payloadCaptured: boolean;

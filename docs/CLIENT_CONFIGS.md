@@ -1,6 +1,13 @@
-# MCP Client Configuration Examples
+# MCP Client Configuration Examples (Apple Silicon macOS Priority)
 
 CODEWRKS Trace wraps developer-controlled MCP connections explicitly. It **never** modifies your existing MCP client configuration files automatically.
+
+## Reversible Local Testing Procedure (macOS Apple Silicon)
+
+Before testing with any live MCP client:
+1. **Back up** the client's config file first (e.g., `cp <config> <config>.bak`).
+2. **Wrap one server entry** using the local compiled CLI (`node "/Users/lukemawdsley/codewrks technology development /repositories/codewrks-trace/dist/cli.js"`) or `npx -y @codewrks/trace` once published.
+3. **Revert cleanly** when finished: `mv <config>.bak <config>` and restart the client.
 
 > **Security Note:** Keep `--capture-payloads` disabled unless actively debugging request/response bodies. By default, CODEWRKS Trace operates in metadata-only mode with automatic secret redaction.
 

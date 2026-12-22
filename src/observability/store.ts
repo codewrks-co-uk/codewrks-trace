@@ -132,7 +132,12 @@ export class ObservabilityEngine extends EventEmitter {
     this.emit('update', this.getSummary());
   }
 
-  recordClientMessage(connectionId: string, msg: JsonRpcMessage, rawBytes: number): void {
+  recordClientMessage(
+    connectionId: string,
+    msg: JsonRpcMessage,
+    rawBytes: number,
+    transportMeta?: { protocolVersion?: string; mcpMethod?: string; mcpName?: string },
+  ): void {
     try {
       const nowMs = performance.now();
       const nowIso = new Date().toISOString();
@@ -141,17 +146,33 @@ export class ObservabilityEngine extends EventEmitter {
       const isRequest = msg.id !== undefined && msg.id !== null && typeof msg.method === 'string';
       const isNotification = (msg.id === undefined || msg.id === null) && typeof msg.method === 'string';
 
-      const method = typeof msg.method === 'string' ? msg.method : 'unknown';
+      const method = typeof msg.method === 'string' ? msg.method : (transportMeta?.mcpMethod ?? 'unknown');
       const paramsObj = (msg.params && typeof msg.params === 'object') ? (msg.params as Record<string, unknown>) : undefined;
+      const metaObj = (msg._meta && typeof msg._meta === 'object')
+        ? msg._meta
+        : (paramsObj?._meta && typeof paramsObj._meta === 'object' ? (paramsObj._meta as Record<string, unknown>) : undefined);
 
-      const toolName = method === 'tools/call' && typeof paramsObj?.name === 'string' ? paramsObj.name : undefined;
+      const toolName =
+        method === 'tools/call' && typeof paramsObj?.name === 'string'
+          ? paramsObj.name
+          : transportMeta?.mcpName;
       const resourceUri = method === 'resources/read' && typeof paramsObj?.uri === 'string' ? paramsObj.uri : undefined;
       const promptName = method === 'prompts/get' && typeof paramsObj?.name === 'string' ? paramsObj.name : undefined;
 
-      if (method === 'initialize' && paramsObj) {
-        if (typeof paramsObj.protocolVersion === 'string') {
-          this.protocolVersion = paramsObj.protocolVersion;
-        }
+      // 2026-07-28 stateless per-request protocol version (header or _meta) + legacy initialize
+      const headerProto = transportMeta?.protocolVersion;
+      const metaProto =
+        typeof metaObj?.['io.modelcontextprotocol/protocolVersion'] === 'string'
+          ? (metaObj['io.modelcontextprotocol/protocolVersion'] as string)
+          : typeof metaObj?.protocolVersion === 'string'
+            ? (metaObj.protocolVersion as string)
+            : undefined;
+      const initProto = method === 'initialize' && typeof paramsObj?.protocolVersion === 'string'
+        ? paramsObj.protocolVersion
+        : undefined;
+      const detectedProto = headerProto ?? metaProto ?? initProto;
+      if (detectedProto) {
+        this.protocolVersion = detectedProto;
       }
 
       // Handle cancellation notifications
@@ -216,6 +237,7 @@ export class ObservabilityEngine extends EventEmitter {
         estimatedInputTokens: inputEstimate.estimatedTokens,
         estimatedOutputTokens: 0,
         ...(isRepeatedRequest ? { isRepeatedRequest, repeatCount } : {}),
+        ...(detectedProto !== undefined ? { protocolVersionHint: detectedProto } : {}),
         ...(capturedPayload !== undefined ? { requestPayload: capturedPayload } : {}),
         payloadCaptured: this.config.capturePayloads,
         redactedFieldsCount,
@@ -275,6 +297,14 @@ export class ObservabilityEngine extends EventEmitter {
           status = 'tool_error';
           errorMessage = 'Tool returned isError: true';
           this.totalErrors += 1;
+        } else if (
+          msg.result &&
+          typeof msg.result === 'object' &&
+          ((msg.result as Record<string, unknown>).status === 'input_required' ||
+            (msg.result as Record<string, unknown>).input_required === true)
+        ) {
+          // 2026-07-28 Multi Round-Trip Requests (MRTR)
+          status = 'input_required';
         }
 
         let capturedResponse: unknown;
@@ -306,8 +336,8 @@ export class ObservabilityEngine extends EventEmitter {
 
           this.recordLatency(durationMs);
 
-          // Update initialize metadata if applicable
-          if (entry.method === 'initialize' && msg.result && typeof msg.result === 'object') {
+          // Update initialize or server/discover metadata (2024-11-05 .. 2026-07-28)
+          if ((entry.method === 'initialize' || entry.method === 'server/discover') && msg.result && typeof msg.result === 'object') {
             const resObj = msg.result as Record<string, unknown>;
             if (typeof resObj.protocolVersion === 'string') {
               this.protocolVersion = resObj.protocolVersion;
@@ -317,6 +347,16 @@ export class ObservabilityEngine extends EventEmitter {
               if (typeof info.name === 'string') this.serverName = info.name;
               if (typeof info.version === 'string') this.serverVersion = info.version;
             }
+            if (Array.isArray(resObj.tools)) {
+              this.ingestToolsList(resObj);
+            }
+          }
+
+          // Capture 2026-07-28 cacheable list metadata (ttlMs / cacheScope)
+          if (msg.result && typeof msg.result === 'object') {
+            const resObj = msg.result as Record<string, unknown>;
+            if (typeof resObj.ttlMs === 'number') ev.cacheTtlMs = resObj.ttlMs;
+            if (typeof resObj.cacheScope === 'string') ev.cacheScope = resObj.cacheScope;
           }
 
           // Update advertised tool schemas on tools/list

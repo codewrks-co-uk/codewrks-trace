@@ -12,8 +12,8 @@ export const JsonTree: React.FC<JsonTreeProps> = ({ data, name, depth = 0 }) => 
   if (data === null || data === undefined) {
     return (
       <div className="font-mono text-[12px] leading-5 pl-3">
-        {name !== undefined && <span className="text-zinc-400">{name}: </span>}
-        <span className="text-zinc-500 italic">{String(data)}</span>
+        {name !== undefined && <span className="cw-text-2">{name}: </span>}
+        <span className="cw-text-muted italic">{String(data)}</span>
       </div>
     );
   }
@@ -21,19 +21,19 @@ export const JsonTree: React.FC<JsonTreeProps> = ({ data, name, depth = 0 }) => 
   if (typeof data !== 'object') {
     const color =
       typeof data === 'string'
-        ? 'text-emerald-300/90'
+        ? 'text-emerald-600 dark:text-emerald-300/90'
         : typeof data === 'number'
-          ? 'text-sky-300/90'
+          ? 'text-sky-600 dark:text-sky-300/90'
           : typeof data === 'boolean'
-            ? 'text-amber-300/90'
-            : 'text-zinc-300';
+            ? 'text-amber-600 dark:text-amber-300/90'
+            : 'cw-text';
 
     const display =
       typeof data === 'string' ? `"${data}"` : String(data);
 
     return (
       <div className="font-mono text-[12px] leading-5 pl-3 break-all">
-        {name !== undefined && <span className="text-zinc-400">{name}: </span>}
+        {name !== undefined && <span className="cw-text-2">{name}: </span>}
         <span className={color}>{display}</span>
       </div>
     );
@@ -50,8 +50,8 @@ export const JsonTree: React.FC<JsonTreeProps> = ({ data, name, depth = 0 }) => 
   if (entries.length === 0) {
     return (
       <div className="font-mono text-[12px] leading-5 pl-3">
-        {name !== undefined && <span className="text-zinc-400">{name}: </span>}
-        <span className="text-zinc-500">
+        {name !== undefined && <span className="cw-text-2">{name}: </span>}
+        <span className="cw-text-muted">
           {openBracket}
           {closeBracket}
         </span>
@@ -64,16 +64,16 @@ export const JsonTree: React.FC<JsonTreeProps> = ({ data, name, depth = 0 }) => 
       <button
         type="button"
         onClick={() => setExpanded((e) => !e)}
-        className="inline-flex items-center gap-1 text-left hover:bg-zinc-800/60 rounded px-1 -ml-1 focus:outline-none focus:ring-1 focus:ring-zinc-600"
+        className="inline-flex items-center gap-1 text-left hover:opacity-80 rounded px-1 -ml-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
       >
-        <span className="text-zinc-500 w-3 inline-block select-none">
+        <span className="cw-text-muted w-3 inline-block select-none">
           {expanded ? '▾' : '▸'}
         </span>
-        {name !== undefined && <span className="text-zinc-300">{name}: </span>}
-        <span className="text-zinc-500">
+        {name !== undefined && <span className="cw-text">{name}: </span>}
+        <span className="cw-text-muted">
           {openBracket}
           {!expanded && (
-            <span className="text-zinc-600 mx-1">
+            <span className="cw-text-muted mx-1">
               {entries.length} {entries.length === 1 ? 'item' : 'items'}
             </span>
           )}
@@ -81,11 +81,11 @@ export const JsonTree: React.FC<JsonTreeProps> = ({ data, name, depth = 0 }) => 
         </span>
       </button>
       {expanded && (
-        <div className="border-l border-zinc-800 ml-1.5 pl-1">
+        <div className="border-l cw-border ml-1.5 pl-1">
           {entries.map(([k, v]) => (
             <JsonTree key={k} name={k} data={v} depth={depth + 1} />
           ))}
-          <div className="text-zinc-500 pl-3">{closeBracket}</div>
+          <div className="cw-text-muted pl-3">{closeBracket}</div>
         </div>
       )}
     </div>

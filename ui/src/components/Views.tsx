@@ -32,12 +32,13 @@ export function formatTime(iso: string): string {
 
 export const StatusBadge: React.FC<{ status: EventStatus }> = ({ status }) => {
   const styles: Record<EventStatus, string> = {
-    ok: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-    pending: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
-    tool_error: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
-    protocol_error: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
-    transport_error: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
-    cancelled: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+    ok: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
+    pending: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/25',
+    input_required: 'text-sky-600 dark:text-sky-300 bg-sky-500/10 border-sky-500/25',
+    tool_error: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/25',
+    protocol_error: 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/25',
+    transport_error: 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/25',
+    cancelled: 'cw-text-2 cw-elevated cw-border',
   };
   return (
     <span
@@ -71,11 +72,10 @@ export const OverviewView: React.FC<{
 
   const pct = Math.min(100, summary.estimatedContextPercent);
   const barColor =
-    pct >= 75 ? 'bg-rose-500' : pct >= 45 ? 'bg-amber-400' : 'bg-emerald-400';
+    pct >= 75 ? 'bg-rose-500' : pct >= 45 ? 'bg-amber-500' : 'bg-emerald-500';
 
   return (
     <div className="space-y-4">
-      {/* Compact KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
         <KpiCell label="Active Connections" value={String(summary.activeConnections)} sub={`${summary.inFlightRequests} in-flight`} />
         <KpiCell label="Total Requests" value={summary.totalRequests.toLocaleString()} sub={`${summary.totalNotifications} notifications`} />
@@ -102,26 +102,25 @@ export const OverviewView: React.FC<{
         />
       </div>
 
-      {/* Context Consumption Estimate Bar */}
-      <div className="bg-[#111317] border border-[#232730] rounded-md p-3.5">
+      <div className="cw-surface border cw-border rounded-md p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-zinc-200">
+            <span className="text-xs font-medium cw-text">
               Estimated Context Window Consumption
             </span>
-            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60">
+            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded cw-elevated cw-text-2 border cw-border">
               Estimate · Not Provider Billing
             </span>
           </div>
-          <div className="font-mono text-xs text-zinc-300 tabular-nums">
+          <div className="font-mono text-xs cw-text tabular-nums">
             ~{summary.estimatedTotalTokens.toLocaleString()} /{' '}
             {summary.contextWindowTokens.toLocaleString()} tokens ({pct.toFixed(1)}%)
           </div>
         </div>
-        <div className="w-full h-2 bg-[#1A1D24] rounded-full overflow-hidden border border-[#232730]">
+        <div className="w-full h-2 cw-elevated rounded-full overflow-hidden border cw-border">
           <div className={`h-full ${barColor} transition-all duration-300`} style={{ width: `${pct}%` }} />
         </div>
-        <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-mono text-zinc-400">
+        <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-mono cw-text-2">
           <span>Advertised Schemas: ~{summary.estimatedSchemaTokens.toLocaleString()} est. tokens</span>
           <span>Requests: ~{summary.estimatedInputTokens.toLocaleString()} est. tokens</span>
           <span>Responses: ~{summary.estimatedOutputTokens.toLocaleString()} est. tokens</span>
@@ -129,26 +128,25 @@ export const OverviewView: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Largest Responses */}
-        <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-[#232730] flex items-center justify-between">
-            <h3 className="text-xs font-medium text-zinc-200">Largest Responses (Measured Bytes)</h3>
-            <span className="text-[11px] font-mono text-zinc-500">Top {largestResponses.length}</span>
+        <div className="cw-surface border cw-border rounded-md overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b cw-border flex items-center justify-between">
+            <h3 className="text-xs font-medium cw-text">Largest Responses (Measured Bytes)</h3>
+            <span className="text-[11px] font-mono cw-text-muted">Top {largestResponses.length}</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+                <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
                   <th className="py-1.5 px-3">Method / Tool</th>
                   <th className="py-1.5 px-3 text-right">Bytes</th>
                   <th className="py-1.5 px-3 text-right">Est. Tokens</th>
                   <th className="py-1.5 px-3 text-right">Duration</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+              <tbody className="divide-y cw-border text-xs font-mono">
                 {largestResponses.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-zinc-500 font-sans">
+                    <td colSpan={4} className="py-6 text-center cw-text-muted font-sans">
                       No responses recorded yet.
                     </td>
                   </tr>
@@ -157,14 +155,14 @@ export const OverviewView: React.FC<{
                     <tr
                       key={ev.id}
                       onClick={() => onSelectEvent(ev.id)}
-                      className="hover:bg-[#171A21] cursor-pointer transition-colors"
+                      className="hover:cw-elevated cursor-pointer transition-colors"
                     >
-                      <td className="py-1.5 px-3 text-zinc-200 truncate max-w-[220px]">
+                      <td className="py-1.5 px-3 cw-text truncate max-w-[220px]">
                         {ev.toolName ? `${ev.method} · ${ev.toolName}` : ev.method}
                       </td>
-                      <td className="py-1.5 px-3 text-right text-zinc-300">{formatBytes(ev.responseBytes)}</td>
-                      <td className="py-1.5 px-3 text-right text-zinc-400">~{ev.estimatedOutputTokens.toLocaleString()}</td>
-                      <td className="py-1.5 px-3 text-right text-zinc-400">{formatMs(ev.durationMs)}</td>
+                      <td className="py-1.5 px-3 text-right cw-text-2">{formatBytes(ev.responseBytes)}</td>
+                      <td className="py-1.5 px-3 text-right cw-text-muted">~{ev.estimatedOutputTokens.toLocaleString()}</td>
+                      <td className="py-1.5 px-3 text-right cw-text-muted">{formatMs(ev.durationMs)}</td>
                     </tr>
                   ))
                 )}
@@ -173,33 +171,32 @@ export const OverviewView: React.FC<{
           </div>
         </div>
 
-        {/* Live Activity Timeline */}
-        <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-[#232730] flex items-center justify-between">
-            <h3 className="text-xs font-medium text-zinc-200">Live Activity Timeline</h3>
-            <span className="text-[11px] font-mono text-zinc-500">Latest {recentEvents.length}</span>
+        <div className="cw-surface border cw-border rounded-md overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b cw-border flex items-center justify-between">
+            <h3 className="text-xs font-medium cw-text">Live Activity Timeline</h3>
+            <span className="text-[11px] font-mono cw-text-muted">Latest {recentEvents.length}</span>
           </div>
-          <div className="divide-y divide-[#1D2028] max-h-[260px] overflow-y-auto">
+          <div className="divide-y cw-border max-h-[260px] overflow-y-auto">
             {recentEvents.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500">Waiting for MCP traffic...</div>
+              <div className="py-8 text-center text-xs cw-text-muted">Waiting for MCP traffic...</div>
             ) : (
               recentEvents.map((ev) => (
                 <button
                   key={ev.id}
                   type="button"
                   onClick={() => onSelectEvent(ev.id)}
-                  className="w-full text-left px-3.5 py-2 hover:bg-[#171A21] flex items-center justify-between gap-2 transition-colors"
+                  className="w-full text-left px-3.5 py-2 hover:cw-elevated flex items-center justify-between gap-2 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono text-[11px] text-zinc-500 shrink-0">
+                    <span className="font-mono text-[11px] cw-text-muted shrink-0">
                       {formatTime(ev.timestampIso)}
                     </span>
                     <StatusBadge status={ev.status} />
-                    <span className="font-mono text-xs text-zinc-200 truncate">
+                    <span className="font-mono text-xs cw-text truncate">
                       {ev.toolName ? `${ev.method} → ${ev.toolName}` : ev.method}
                     </span>
                   </div>
-                  <div className="font-mono text-[11px] text-zinc-400 shrink-0 flex items-center gap-3">
+                  <div className="font-mono text-[11px] cw-text-2 shrink-0 flex items-center gap-3">
                     <span>{formatMs(ev.durationMs)}</span>
                     <span>{formatBytes(ev.requestBytes + ev.responseBytes)}</span>
                   </div>
@@ -211,8 +208,8 @@ export const OverviewView: React.FC<{
       </div>
 
       {opportunities.length > 0 && (
-        <div className="bg-[#111317] border border-[#232730] rounded-md p-3.5">
-          <h3 className="text-xs font-medium text-zinc-200 mb-2">Active Context & Performance Signals</h3>
+        <div className="cw-surface border cw-border rounded-md p-3.5">
+          <h3 className="text-xs font-medium cw-text mb-2">Active Context &amp; Performance Signals</h3>
           <div className="space-y-1.5">
             {opportunities.slice(0, 4).map((opp) => (
               <OpportunityRow key={opp.id} opp={opp} />
@@ -232,17 +229,17 @@ const KpiCell: React.FC<{
 }> = ({ label, value, sub, accent }) => {
   const valColor =
     accent === 'rose'
-      ? 'text-rose-400'
+      ? 'text-rose-600 dark:text-rose-400'
       : accent === 'emerald'
-        ? 'text-emerald-400'
-        : 'text-zinc-100';
+        ? 'text-emerald-600 dark:text-emerald-400'
+        : 'cw-text';
   return (
-    <div className="bg-[#111317] border border-[#232730] rounded-md px-3 py-2.5">
-      <div className="text-[11px] text-zinc-400 truncate">{label}</div>
+    <div className="cw-surface border cw-border rounded-md px-3 py-2.5">
+      <div className="text-[11px] cw-text-2 truncate">{label}</div>
       <div className={`text-base font-semibold font-mono tabular-nums mt-0.5 ${valColor}`}>
         {value}
       </div>
-      <div className="text-[10px] font-mono text-zinc-500 mt-0.5 truncate">{sub}</div>
+      <div className="text-[10px] font-mono cw-text-muted mt-0.5 truncate">{sub}</div>
     </div>
   );
 };
@@ -250,16 +247,16 @@ const KpiCell: React.FC<{
 const OpportunityRow: React.FC<{ opp: ContextOpportunity }> = ({ opp }) => {
   const dot =
     opp.severity === 'critical'
-      ? 'bg-rose-400'
+      ? 'bg-rose-500'
       : opp.severity === 'warning'
-        ? 'bg-amber-400'
-        : 'bg-sky-400';
+        ? 'bg-amber-500'
+        : 'bg-sky-500';
   return (
-    <div className="flex items-start gap-2.5 text-xs bg-[#0E1014] border border-[#1E222B] rounded px-2.5 py-2">
+    <div className="flex items-start gap-2.5 text-xs cw-sidebar border cw-border rounded px-2.5 py-2">
       <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${dot}`} />
       <div className="min-w-0">
-        <div className="text-zinc-200 font-medium">{opp.title}</div>
-        <div className="text-zinc-400 text-[11px] mt-0.5">{opp.detail}</div>
+        <div className="cw-text font-medium">{opp.title}</div>
+        <div className="cw-text-2 text-[11px] mt-0.5">{opp.detail}</div>
       </div>
     </div>
   );
@@ -315,7 +312,6 @@ export const LiveTrafficView: React.FC<{
     [filtered, selectedId],
   );
 
-  // Keyboard navigation (ArrowUp/ArrowDown or j/k)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -339,33 +335,36 @@ export const LiveTrafficView: React.FC<{
 
   return (
     <div className="flex flex-col h-[calc(100vh-112px)] min-h-[520px] gap-3">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#111317] border border-[#232730] rounded-md px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 cw-surface border cw-border rounded-md px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="text"
+            aria-label="Filter traffic"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter method, tool, id, error..."
-            className="bg-[#0B0C0E] border border-[#272B35] rounded px-2.5 py-1 text-xs text-zinc-200 placeholder:text-zinc-500 w-56 focus:outline-none focus:border-zinc-500"
+            className="cw-bg border cw-border-strong rounded px-2.5 py-1 text-xs cw-text placeholder:cw-text-muted w-56 focus:outline-none focus:border-zinc-500"
           />
           <select
+            aria-label="Filter by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-[#0B0C0E] border border-[#272B35] rounded px-2 py-1 text-xs text-zinc-300 focus:outline-none"
+            className="cw-bg border cw-border-strong rounded px-2 py-1 text-xs cw-text-2 focus:outline-none"
           >
             <option value="all">All statuses</option>
             <option value="ok">OK</option>
             <option value="pending">Pending</option>
+            <option value="input_required">Input Required</option>
             <option value="tool_error">Tool Error</option>
             <option value="protocol_error">Protocol Error</option>
             <option value="transport_error">Transport Error</option>
             <option value="cancelled">Cancelled</option>
           </select>
           <select
+            aria-label="Sort traffic"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="bg-[#0B0C0E] border border-[#272B35] rounded px-2 py-1 text-xs text-zinc-300 focus:outline-none"
+            className="cw-bg border cw-border-strong rounded px-2 py-1 text-xs cw-text-2 focus:outline-none"
           >
             <option value="seq_desc">Newest first</option>
             <option value="duration_desc">Slowest first</option>
@@ -375,7 +374,7 @@ export const LiveTrafficView: React.FC<{
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-mono text-zinc-500 hidden sm:inline">
+          <span className="text-[11px] font-mono cw-text-muted hidden sm:inline">
             ↑/↓ or j/k to navigate
           </span>
           <button
@@ -383,8 +382,8 @@ export const LiveTrafficView: React.FC<{
             onClick={onTogglePause}
             className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
               paused
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                : 'bg-[#161920] text-zinc-300 border-[#272B35] hover:border-zinc-500'
+                ? 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                : 'cw-elevated cw-text-2 cw-border-strong hover:cw-text'
             }`}
           >
             {paused ? 'Paused' : 'Pause'}
@@ -392,20 +391,18 @@ export const LiveTrafficView: React.FC<{
           <button
             type="button"
             onClick={onClear}
-            className="px-2.5 py-1 rounded text-xs font-mono bg-[#161920] text-zinc-300 border border-[#272B35] hover:border-rose-500/50 hover:text-rose-300 transition-colors"
+            className="px-2.5 py-1 rounded text-xs font-mono cw-elevated cw-text-2 border cw-border-strong hover:border-rose-500/50 hover:text-rose-500 transition-colors"
           >
             Clear
           </button>
         </div>
       </div>
 
-      {/* Split Pane */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
-        {/* Left: Compact Event Table */}
-        <div className="lg:col-span-7 bg-[#111317] border border-[#232730] rounded-md overflow-auto">
+        <div className="lg:col-span-7 cw-surface border cw-border rounded-md overflow-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 bg-[#0E1014] z-10 border-b border-[#232730]">
-              <tr className="text-[10px] font-mono uppercase text-zinc-500">
+            <thead className="sticky top-0 cw-sidebar z-10 border-b cw-border">
+              <tr className="text-[10px] font-mono uppercase cw-text-muted">
                 <th className="py-2 px-2.5">Time</th>
                 <th className="py-2 px-2.5">Method</th>
                 <th className="py-2 px-2.5">Tool</th>
@@ -415,10 +412,10 @@ export const LiveTrafficView: React.FC<{
                 <th className="py-2 px-2.5 text-right">Est. Tok</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2028] text-[12px] font-mono">
+            <tbody className="divide-y cw-border text-[12px] font-mono">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-zinc-500 font-sans text-xs">
+                  <td colSpan={7} className="py-12 text-center cw-text-muted font-sans text-xs">
                     No matching MCP events.
                   </td>
                 </tr>
@@ -430,30 +427,31 @@ export const LiveTrafficView: React.FC<{
                   return (
                     <tr
                       key={ev.id}
+                      aria-selected={isSelected}
                       onClick={() => onSelectId(ev.id)}
                       className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#1D222C]' : 'hover:bg-[#161920]'
+                        isSelected ? 'cw-selected' : 'hover:cw-elevated'
                       }`}
                     >
-                      <td className="py-1.5 px-2.5 text-zinc-500 whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 cw-text-muted whitespace-nowrap">
                         {formatTime(ev.timestampIso)}
                       </td>
-                      <td className="py-1.5 px-2.5 text-zinc-200 whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 cw-text whitespace-nowrap">
                         {ev.method}
                       </td>
-                      <td className="py-1.5 px-2.5 text-zinc-400 truncate max-w-[140px]">
+                      <td className="py-1.5 px-2.5 cw-text-2 truncate max-w-[140px]">
                         {ev.toolName ?? ev.resourceUri ?? ev.promptName ?? '—'}
                       </td>
                       <td className="py-1.5 px-2.5 whitespace-nowrap">
                         <StatusBadge status={ev.status} />
                       </td>
-                      <td className="py-1.5 px-2.5 text-right text-zinc-300 whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right cw-text-2 whitespace-nowrap">
                         {formatMs(ev.durationMs)}
                       </td>
-                      <td className="py-1.5 px-2.5 text-right text-zinc-400 whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right cw-text-muted whitespace-nowrap">
                         {formatBytes(totalBytes)}
                       </td>
-                      <td className="py-1.5 px-2.5 text-right text-zinc-400 whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right cw-text-muted whitespace-nowrap">
                         ~{totalTokens}
                       </td>
                     </tr>
@@ -464,29 +462,29 @@ export const LiveTrafficView: React.FC<{
           </table>
         </div>
 
-        {/* Right: Detail Inspector */}
-        <div className="lg:col-span-5 bg-[#111317] border border-[#232730] rounded-md flex flex-col min-h-0">
+        <div className="lg:col-span-5 cw-surface border cw-border rounded-md flex flex-col min-h-0">
           {!selectedEvent ? (
-            <div className="flex-1 flex items-center justify-center text-xs text-zinc-500">
+            <div className="flex-1 flex items-center justify-center text-xs cw-text-muted">
               Select an event to inspect details.
             </div>
           ) : (
             <>
-              <div className="px-3.5 py-2.5 border-b border-[#232730] flex items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 border-b cw-border flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-mono text-xs font-semibold text-zinc-100 truncate">
+                  <div className="font-mono text-xs font-semibold cw-text truncate">
                     {selectedEvent.method}
                     {selectedEvent.toolName ? ` · ${selectedEvent.toolName}` : ''}
                   </div>
-                  <div className="font-mono text-[11px] text-zinc-500 mt-0.5">
+                  <div className="font-mono text-[11px] cw-text-muted mt-0.5">
                     seq #{selectedEvent.seq} · id={String(selectedEvent.jsonRpcId ?? 'none')} ·{' '}
                     {selectedEvent.transport}
+                    {selectedEvent.protocolVersionHint ? ` · ${selectedEvent.protocolVersionHint}` : ''}
                   </div>
                 </div>
                 <StatusBadge status={selectedEvent.status} />
               </div>
 
-              <div className="flex border-b border-[#232730] px-2 bg-[#0E1014]">
+              <div className="flex border-b cw-border px-2 cw-sidebar">
                 {(['tree', 'raw', 'timing', 'tokens'] as const).map((tab) => (
                   <button
                     key={tab}
@@ -494,8 +492,8 @@ export const LiveTrafficView: React.FC<{
                     onClick={() => setDetailTab(tab)}
                     className={`px-3 py-1.5 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors ${
                       detailTab === tab
-                        ? 'border-zinc-200 text-zinc-100'
-                        : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                        ? 'border-current cw-text font-semibold'
+                        : 'border-transparent cw-text-muted hover:cw-text'
                     }`}
                   >
                     {tab}
@@ -505,7 +503,7 @@ export const LiveTrafficView: React.FC<{
 
               <div className="flex-1 overflow-auto p-3.5 space-y-3 text-xs">
                 {selectedEvent.errorMessage && (
-                  <div className="bg-rose-500/10 border border-rose-500/25 rounded p-2.5 font-mono text-[11px] text-rose-300">
+                  <div className="bg-rose-500/10 border border-rose-500/25 rounded p-2.5 font-mono text-[11px] text-rose-500">
                     <div className="font-semibold">
                       Error {selectedEvent.errorCode !== undefined ? `(${selectedEvent.errorCode})` : ''}
                     </div>
@@ -516,30 +514,30 @@ export const LiveTrafficView: React.FC<{
                 {detailTab === 'tree' && (
                   <div className="space-y-3">
                     {!selectedEvent.payloadCaptured ? (
-                      <div className="bg-[#0E1014] border border-[#232730] rounded p-3 text-zinc-400">
+                      <div className="cw-sidebar border cw-border rounded p-3 cw-text-2">
                         Metadata-only mode is active. Enable{' '}
-                        <span className="font-mono text-zinc-200">Capture Payloads</span> in Settings
-                        or pass <span className="font-mono text-zinc-200">--capture-payloads</span> to
+                        <span className="font-mono cw-text">Opt-In Payload Capture</span> in Settings
+                        or pass <span className="font-mono cw-text">--capture-payloads</span> to
                         inspect redacted JSON bodies.
                       </div>
                     ) : (
                       <>
                         {selectedEvent.requestPayload !== undefined && (
                           <div>
-                            <div className="text-[10px] font-mono uppercase text-zinc-500 mb-1">
+                            <div className="text-[10px] font-mono uppercase cw-text-muted mb-1">
                               Request Payload (Redacted)
                             </div>
-                            <div className="bg-[#0B0C0E] border border-[#232730] rounded p-2 overflow-x-auto">
+                            <div className="cw-bg border cw-border rounded p-2 overflow-x-auto">
                               <JsonTree data={selectedEvent.requestPayload} />
                             </div>
                           </div>
                         )}
                         {selectedEvent.responsePayload !== undefined && (
                           <div>
-                            <div className="text-[10px] font-mono uppercase text-zinc-500 mb-1">
+                            <div className="text-[10px] font-mono uppercase cw-text-muted mb-1">
                               Response Payload (Redacted)
                             </div>
-                            <div className="bg-[#0B0C0E] border border-[#232730] rounded p-2 overflow-x-auto">
+                            <div className="cw-bg border cw-border rounded p-2 overflow-x-auto">
                               <JsonTree data={selectedEvent.responsePayload} />
                             </div>
                           </div>
@@ -550,7 +548,7 @@ export const LiveTrafficView: React.FC<{
                 )}
 
                 {detailTab === 'raw' && (
-                  <pre className="bg-[#0B0C0E] border border-[#232730] rounded p-2.5 font-mono text-[11px] text-zinc-300 overflow-x-auto whitespace-pre-wrap break-all">
+                  <pre className="cw-bg border cw-border rounded p-2.5 font-mono text-[11px] cw-text-2 overflow-x-auto whitespace-pre-wrap break-all">
                     {JSON.stringify(selectedEvent, null, 2)}
                   </pre>
                 )}
@@ -569,6 +567,9 @@ export const LiveTrafficView: React.FC<{
                     />
                     <DetailRow label="Round-Trip Duration" value={formatMs(selectedEvent.durationMs)} />
                     <DetailRow label="Slow Tool Flag" value={selectedEvent.isSlowTool ? 'Yes' : 'No'} />
+                    {selectedEvent.cacheTtlMs !== undefined && (
+                      <DetailRow label="Cache TTL (2026-07-28)" value={`${selectedEvent.cacheTtlMs} ms (${selectedEvent.cacheScope ?? 'default'})`} />
+                    )}
                   </div>
                 )}
 
@@ -587,7 +588,7 @@ export const LiveTrafficView: React.FC<{
                           : 'No'
                       }
                     />
-                    <div className="pt-2 text-[11px] font-sans text-zinc-500">
+                    <div className="pt-2 text-[11px] font-sans cw-text-muted">
                       Token counts are deterministic estimates (`heuristic-bpe-v1`), separate from
                       measured byte sizes.
                     </div>
@@ -603,9 +604,9 @@ export const LiveTrafficView: React.FC<{
 };
 
 const DetailRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="flex items-center justify-between py-1.5 border-b border-[#1D2028]">
-    <span className="text-zinc-400">{label}</span>
-    <span className="text-zinc-200">{value}</span>
+  <div className="flex items-center justify-between py-1.5 border-b cw-border">
+    <span className="cw-text-2">{label}</span>
+    <span className="cw-text">{value}</span>
   </div>
 );
 
@@ -620,6 +621,8 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
     () => [...tools].sort((a, b) => b.estimatedTokens - a.estimatedTokens),
     [tools],
   );
+  const maxSchemaTokens = rankedSchemas[0]?.estimatedTokens ?? 1;
+
   const largestResponses = useMemo(
     () =>
       [...events]
@@ -635,27 +638,26 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#111317] border border-[#232730] rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="cw-surface border cw-border rounded-md p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-medium text-zinc-100">AI Context Intelligence</h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
+          <h2 className="text-sm font-medium cw-text">AI Context Intelligence</h2>
+          <p className="text-xs cw-text-2 mt-0.5">
             Estimated token consumption across tool schemas, requests, and responses. Values marked
             with ~ are estimates; byte sizes are measured.
           </p>
         </div>
-        <div className="font-mono text-xs text-zinc-200 bg-[#0B0C0E] border border-[#232730] rounded px-3 py-1.5">
+        <div className="font-mono text-xs cw-text cw-bg border cw-border rounded px-3 py-1.5">
           {summary.estimatedContextPercent.toFixed(1)}% of{' '}
           {Math.round(summary.contextWindowTokens / 1024)}K window
         </div>
       </div>
 
-      {/* Optimization Opportunities */}
-      <div className="bg-[#111317] border border-[#232730] rounded-md p-3.5">
-        <h3 className="text-xs font-medium text-zinc-200 mb-2.5">
-          Payload & Context Reduction Opportunities ({opportunities.length})
+      <div className="cw-surface border cw-border rounded-md p-3.5">
+        <h3 className="text-xs font-medium cw-text mb-2.5">
+          Payload &amp; Context Reduction Opportunities ({opportunities.length})
         </h3>
         {opportunities.length === 0 ? (
-          <div className="text-xs text-zinc-500">No context bloat or repetition warnings detected.</div>
+          <div className="text-xs cw-text-muted">No context bloat or repetition warnings detected.</div>
         ) : (
           <div className="space-y-2">
             {opportunities.map((opp) => (
@@ -666,69 +668,76 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Ranked Tool Schemas */}
-        <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-[#232730] flex justify-between items-center">
-            <h3 className="text-xs font-medium text-zinc-200">Most Expensive Tool Schemas</h3>
-            <span className="font-mono text-[11px] text-zinc-400">
+        <div className="cw-surface border cw-border rounded-md overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b cw-border flex justify-between items-center">
+            <h3 className="text-xs font-medium cw-text">Most Expensive Tool Schemas</h3>
+            <span className="font-mono text-[11px] cw-text-2">
               Total ~{summary.estimatedSchemaTokens.toLocaleString()} tok
             </span>
           </div>
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+              <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
                 <th className="py-1.5 px-3">Tool</th>
-                <th className="py-1.5 px-3 text-right">Schema Bytes</th>
+                <th className="py-1.5 px-3">Share</th>
+                <th className="py-1.5 px-3 text-right">Bytes</th>
                 <th className="py-1.5 px-3 text-right">Est. Tokens</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+            <tbody className="divide-y cw-border text-xs font-mono">
               {rankedSchemas.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="py-6 text-center text-zinc-500 font-sans">
+                  <td colSpan={4} className="py-6 text-center cw-text-muted font-sans">
                     No tools/list response captured yet.
                   </td>
                 </tr>
               ) : (
-                rankedSchemas.map((t) => (
-                  <tr key={t.name} className="hover:bg-[#161920]">
-                    <td className="py-1.5 px-3 text-zinc-200">{t.name}</td>
-                    <td className="py-1.5 px-3 text-right text-zinc-400">{formatBytes(t.schemaBytes)}</td>
-                    <td className="py-1.5 px-3 text-right text-zinc-200">~{t.estimatedTokens.toLocaleString()}</td>
-                  </tr>
-                ))
+                rankedSchemas.map((t) => {
+                  const share = Math.max(4, Math.round((t.estimatedTokens / maxSchemaTokens) * 100));
+                  return (
+                    <tr key={t.name} className="hover:cw-elevated">
+                      <td className="py-1.5 px-3 cw-text">{t.name}</td>
+                      <td className="py-1.5 px-3 w-28">
+                        <div className="h-1.5 w-full cw-elevated rounded-full overflow-hidden">
+                          <div className="h-full bg-zinc-400 dark:bg-zinc-300" style={{ width: `${share}%` }} />
+                        </div>
+                      </td>
+                      <td className="py-1.5 px-3 text-right cw-text-2">{formatBytes(t.schemaBytes)}</td>
+                      <td className="py-1.5 px-3 text-right cw-text">~{t.estimatedTokens.toLocaleString()}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Repeated Requests */}
-        <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-[#232730] flex justify-between items-center">
-            <h3 className="text-xs font-medium text-zinc-200">Repeated Identical Requests</h3>
-            <span className="font-mono text-[11px] text-zinc-400">{repeatedRequests.length} recent</span>
+        <div className="cw-surface border cw-border rounded-md overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b cw-border flex justify-between items-center">
+            <h3 className="text-xs font-medium cw-text">Repeated Identical Requests</h3>
+            <span className="font-mono text-[11px] cw-text-2">{repeatedRequests.length} recent</span>
           </div>
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+              <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
                 <th className="py-1.5 px-3">Method / Tool</th>
                 <th className="py-1.5 px-3 text-right">Repeat #</th>
                 <th className="py-1.5 px-3 text-right">Est. Tokens</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+            <tbody className="divide-y cw-border text-xs font-mono">
               {repeatedRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="py-6 text-center text-zinc-500 font-sans">
+                  <td colSpan={3} className="py-6 text-center cw-text-muted font-sans">
                     No repeated identical requests detected.
                   </td>
                 </tr>
               ) : (
                 repeatedRequests.map((ev) => (
-                  <tr key={ev.id} className="hover:bg-[#161920]">
-                    <td className="py-1.5 px-3 text-zinc-200">{ev.toolName ?? ev.method}</td>
-                    <td className="py-1.5 px-3 text-right text-amber-300">{ev.repeatCount ?? 2}x</td>
-                    <td className="py-1.5 px-3 text-right text-zinc-400">
+                  <tr key={ev.id} className="hover:cw-elevated">
+                    <td className="py-1.5 px-3 cw-text">{ev.toolName ?? ev.method}</td>
+                    <td className="py-1.5 px-3 text-right text-amber-500">{ev.repeatCount ?? 2}x</td>
+                    <td className="py-1.5 px-3 text-right cw-text-2">
                       ~{(ev.estimatedInputTokens + ev.estimatedOutputTokens).toLocaleString()}
                     </td>
                   </tr>
@@ -739,14 +748,13 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
         </div>
       </div>
 
-      {/* Largest Responses Breakdown */}
-      <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-        <div className="px-3.5 py-2.5 border-b border-[#232730]">
-          <h3 className="text-xs font-medium text-zinc-200">Largest Responses by Estimated Tokens</h3>
+      <div className="cw-surface border cw-border rounded-md overflow-hidden">
+        <div className="px-3.5 py-2.5 border-b cw-border">
+          <h3 className="text-xs font-medium cw-text">Largest Responses by Estimated Tokens</h3>
         </div>
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+            <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
               <th className="py-1.5 px-3">Time</th>
               <th className="py-1.5 px-3">Method / Tool</th>
               <th className="py-1.5 px-3 text-right">Bytes</th>
@@ -754,10 +762,10 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
               <th className="py-1.5 px-3 text-right">% of Window</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+          <tbody className="divide-y cw-border text-xs font-mono">
             {largestResponses.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-zinc-500 font-sans">
+                <td colSpan={5} className="py-6 text-center cw-text-muted font-sans">
                   No responses captured yet.
                 </td>
               </tr>
@@ -768,14 +776,14 @@ export const TokenInspectorView: React.FC<{ snapshot: SessionSnapshot }> = ({ sn
                     ? (ev.estimatedOutputTokens / summary.contextWindowTokens) * 100
                     : 0;
                 return (
-                  <tr key={ev.id} className="hover:bg-[#161920]">
-                    <td className="py-1.5 px-3 text-zinc-500">{formatTime(ev.timestampIso)}</td>
-                    <td className="py-1.5 px-3 text-zinc-200">{ev.toolName ?? ev.method}</td>
-                    <td className="py-1.5 px-3 text-right text-zinc-300">{formatBytes(ev.responseBytes)}</td>
-                    <td className="py-1.5 px-3 text-right text-zinc-200">
+                  <tr key={ev.id} className="hover:cw-elevated">
+                    <td className="py-1.5 px-3 cw-text-muted">{formatTime(ev.timestampIso)}</td>
+                    <td className="py-1.5 px-3 cw-text">{ev.toolName ?? ev.method}</td>
+                    <td className="py-1.5 px-3 text-right cw-text-2">{formatBytes(ev.responseBytes)}</td>
+                    <td className="py-1.5 px-3 text-right cw-text">
                       ~{ev.estimatedOutputTokens.toLocaleString()}
                     </td>
-                    <td className="py-1.5 px-3 text-right text-zinc-400">{winPct.toFixed(2)}%</td>
+                    <td className="py-1.5 px-3 text-right cw-text-2">{winPct.toFixed(2)}%</td>
                   </tr>
                 );
               })
@@ -801,6 +809,7 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
         .slice(0, 12),
     [events],
   );
+  const maxDur = slowCalls[0]?.durationMs ?? 1;
 
   return (
     <div className="space-y-4">
@@ -811,54 +820,66 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
         <KpiCell label="Slow Threshold" value={`${snapshot.config.slowToolMs} ms`} sub="Configurable in Settings" />
       </div>
 
-      <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-        <div className="px-3.5 py-2.5 border-b border-[#232730]">
-          <h3 className="text-xs font-medium text-zinc-200">Slowest Requests</h3>
+      <div className="cw-surface border cw-border rounded-md overflow-hidden">
+        <div className="px-3.5 py-2.5 border-b cw-border">
+          <h3 className="text-xs font-medium cw-text">Slowest Requests</h3>
         </div>
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+            <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
               <th className="py-1.5 px-3">Time</th>
               <th className="py-1.5 px-3">Method / Tool</th>
               <th className="py-1.5 px-3">Status</th>
+              <th className="py-1.5 px-3">Latency Bar</th>
               <th className="py-1.5 px-3 text-right">Duration</th>
               <th className="py-1.5 px-3 text-right">Bytes</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+          <tbody className="divide-y cw-border text-xs font-mono">
             {slowCalls.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-zinc-500 font-sans">
+                <td colSpan={6} className="py-6 text-center cw-text-muted font-sans">
                   No completed requests yet.
                 </td>
               </tr>
             ) : (
-              slowCalls.map((ev) => (
-                <tr key={ev.id} className="hover:bg-[#161920]">
-                  <td className="py-1.5 px-3 text-zinc-500">{formatTime(ev.timestampIso)}</td>
-                  <td className="py-1.5 px-3 text-zinc-200">{ev.toolName ?? ev.method}</td>
-                  <td className="py-1.5 px-3"><StatusBadge status={ev.status} /></td>
-                  <td className={`py-1.5 px-3 text-right ${ev.isSlowTool ? 'text-amber-300' : 'text-zinc-200'}`}>
-                    {formatMs(ev.durationMs)}
-                  </td>
-                  <td className="py-1.5 px-3 text-right text-zinc-400">
-                    {formatBytes(ev.requestBytes + ev.responseBytes)}
-                  </td>
-                </tr>
-              ))
+              slowCalls.map((ev) => {
+                const ratio = Math.max(4, Math.round(((ev.durationMs ?? 0) / maxDur) * 100));
+                return (
+                  <tr key={ev.id} className="hover:cw-elevated">
+                    <td className="py-1.5 px-3 cw-text-muted">{formatTime(ev.timestampIso)}</td>
+                    <td className="py-1.5 px-3 cw-text">{ev.toolName ?? ev.method}</td>
+                    <td className="py-1.5 px-3"><StatusBadge status={ev.status} /></td>
+                    <td className="py-1.5 px-3 w-28">
+                      <div className="h-1.5 w-full cw-elevated rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${ev.isSlowTool ? 'bg-amber-500' : 'bg-zinc-400 dark:bg-zinc-300'}`}
+                          style={{ width: `${ratio}%` }}
+                        />
+                      </div>
+                    </td>
+                    <td className={`py-1.5 px-3 text-right ${ev.isSlowTool ? 'text-amber-500' : 'cw-text'}`}>
+                      {formatMs(ev.durationMs)}
+                    </td>
+                    <td className="py-1.5 px-3 text-right cw-text-2">
+                      {formatBytes(ev.requestBytes + ev.responseBytes)}
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
 
       {tools.length > 0 && (
-        <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-[#232730]">
-            <h3 className="text-xs font-medium text-zinc-200">Per-Tool Latency & Frequency</h3>
+        <div className="cw-surface border cw-border rounded-md overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b cw-border">
+            <h3 className="text-xs font-medium cw-text">Per-Tool Latency &amp; Frequency</h3>
           </div>
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+              <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
                 <th className="py-1.5 px-3">Tool</th>
                 <th className="py-1.5 px-3 text-right">Calls</th>
                 <th className="py-1.5 px-3 text-right">Errors</th>
@@ -866,14 +887,14 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
                 <th className="py-1.5 px-3 text-right">p95</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+            <tbody className="divide-y cw-border text-xs font-mono">
               {tools.map((t) => (
-                <tr key={t.name} className="hover:bg-[#161920]">
-                  <td className="py-1.5 px-3 text-zinc-200">{t.name}</td>
-                  <td className="py-1.5 px-3 text-right text-zinc-300">{t.callCount}</td>
-                  <td className="py-1.5 px-3 text-right text-zinc-400">{t.errorCount}</td>
-                  <td className="py-1.5 px-3 text-right text-zinc-300">{formatMs(t.avgDurationMs)}</td>
-                  <td className="py-1.5 px-3 text-right text-zinc-300">{formatMs(t.p95DurationMs)}</td>
+                <tr key={t.name} className="hover:cw-elevated">
+                  <td className="py-1.5 px-3 cw-text">{t.name}</td>
+                  <td className="py-1.5 px-3 text-right cw-text-2">{t.callCount}</td>
+                  <td className="py-1.5 px-3 text-right cw-text-muted">{t.errorCount}</td>
+                  <td className="py-1.5 px-3 text-right cw-text-2">{formatMs(t.avgDurationMs)}</td>
+                  <td className="py-1.5 px-3 text-right cw-text-2">{formatMs(t.p95DurationMs)}</td>
                 </tr>
               ))}
             </tbody>
@@ -889,15 +910,15 @@ export const PerformanceView: React.FC<{ snapshot: SessionSnapshot }> = ({ snaps
 /* -------------------------------------------------------------------------- */
 
 export const ToolsView: React.FC<{ snapshot: SessionSnapshot }> = ({ snapshot }) => (
-  <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-    <div className="px-3.5 py-2.5 border-b border-[#232730] flex justify-between items-center">
-      <h3 className="text-xs font-medium text-zinc-200">Tool Inventory & Execution Summary</h3>
-      <span className="font-mono text-[11px] text-zinc-500">{snapshot.tools.length} tools</span>
+  <div className="cw-surface border cw-border rounded-md overflow-hidden">
+    <div className="px-3.5 py-2.5 border-b cw-border flex justify-between items-center">
+      <h3 className="text-xs font-medium cw-text">Tool Inventory &amp; Execution Summary</h3>
+      <span className="font-mono text-[11px] cw-text-muted">{snapshot.tools.length} tools</span>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+          <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
             <th className="py-2 px-3">Tool Name</th>
             <th className="py-2 px-3 text-right">Schema Bytes</th>
             <th className="py-2 px-3 text-right">Est. Schema Tok</th>
@@ -907,25 +928,26 @@ export const ToolsView: React.FC<{ snapshot: SessionSnapshot }> = ({ snapshot })
             <th className="py-2 px-3 text-right">Total Output</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+        <tbody className="divide-y cw-border text-xs font-mono">
           {snapshot.tools.length === 0 ? (
             <tr>
-              <td colSpan={7} className="py-10 text-center text-zinc-500 font-sans">
-                No tools discovered yet. Run `tools/list` or `tools/call` through the proxy.
+              <td colSpan={7} className="py-10 text-center cw-text-muted font-sans">
+                No tools discovered yet. Run <code className="cw-text">tools/list</code> or{' '}
+                <code className="cw-text">tools/call</code> through the proxy.
               </td>
             </tr>
           ) : (
             snapshot.tools.map((t) => (
-              <tr key={t.name} className="hover:bg-[#161920]">
-                <td className="py-2 px-3 text-zinc-100">{t.name}</td>
-                <td className="py-2 px-3 text-right text-zinc-400">{formatBytes(t.schemaBytes)}</td>
-                <td className="py-2 px-3 text-right text-zinc-300">~{t.estimatedTokens.toLocaleString()}</td>
-                <td className="py-2 px-3 text-right text-zinc-200">{t.callCount}</td>
-                <td className={`py-2 px-3 text-right ${t.errorCount > 0 ? 'text-rose-400' : 'text-zinc-500'}`}>
+              <tr key={t.name} className="hover:cw-elevated">
+                <td className="py-2 px-3 cw-text">{t.name}</td>
+                <td className="py-2 px-3 text-right cw-text-2">{formatBytes(t.schemaBytes)}</td>
+                <td className="py-2 px-3 text-right cw-text">~{t.estimatedTokens.toLocaleString()}</td>
+                <td className="py-2 px-3 text-right cw-text">{t.callCount}</td>
+                <td className={`py-2 px-3 text-right ${t.errorCount > 0 ? 'text-rose-500' : 'cw-text-muted'}`}>
                   {t.errorCount}
                 </td>
-                <td className="py-2 px-3 text-right text-zinc-300">{formatMs(t.avgDurationMs)}</td>
-                <td className="py-2 px-3 text-right text-zinc-400">{formatBytes(t.totalOutputBytes)}</td>
+                <td className="py-2 px-3 text-right cw-text-2">{formatMs(t.avgDurationMs)}</td>
+                <td className="py-2 px-3 text-right cw-text-2">{formatBytes(t.totalOutputBytes)}</td>
               </tr>
             ))
           )}
@@ -957,14 +979,14 @@ export const ErrorsView: React.FC<{
   );
 
   return (
-    <div className="bg-[#111317] border border-[#232730] rounded-md overflow-hidden">
-      <div className="px-3.5 py-2.5 border-b border-[#232730] flex justify-between items-center">
-        <h3 className="text-xs font-medium text-zinc-200">Protocol, Tool & Transport Errors</h3>
-        <span className="font-mono text-[11px] text-zinc-500">{errorEvents.length} errors</span>
+    <div className="cw-surface border cw-border rounded-md overflow-hidden">
+      <div className="px-3.5 py-2.5 border-b cw-border flex justify-between items-center">
+        <h3 className="text-xs font-medium cw-text">Protocol, Tool &amp; Transport Errors</h3>
+        <span className="font-mono text-[11px] cw-text-muted">{errorEvents.length} errors</span>
       </div>
       <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="border-b border-[#232730] text-[10px] font-mono uppercase text-zinc-500 bg-[#0E1014]">
+          <tr className="border-b cw-border text-[10px] font-mono uppercase cw-text-muted cw-sidebar">
             <th className="py-2 px-3">Time</th>
             <th className="py-2 px-3">Classification</th>
             <th className="py-2 px-3">Method / Tool</th>
@@ -972,10 +994,10 @@ export const ErrorsView: React.FC<{
             <th className="py-2 px-3">Message</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#1D2028] text-xs font-mono">
+        <tbody className="divide-y cw-border text-xs font-mono">
           {errorEvents.length === 0 ? (
             <tr>
-              <td colSpan={5} className="py-10 text-center text-zinc-500 font-sans">
+              <td colSpan={5} className="py-10 text-center cw-text-muted font-sans">
                 No errors recorded in this session.
               </td>
             </tr>
@@ -984,13 +1006,13 @@ export const ErrorsView: React.FC<{
               <tr
                 key={ev.id}
                 onClick={() => onSelectEvent(ev.id)}
-                className="hover:bg-[#161920] cursor-pointer"
+                className="hover:cw-elevated cursor-pointer"
               >
-                <td className="py-2 px-3 text-zinc-500 whitespace-nowrap">{formatTime(ev.timestampIso)}</td>
+                <td className="py-2 px-3 cw-text-muted whitespace-nowrap">{formatTime(ev.timestampIso)}</td>
                 <td className="py-2 px-3 whitespace-nowrap"><StatusBadge status={ev.status} /></td>
-                <td className="py-2 px-3 text-zinc-200 whitespace-nowrap">{ev.toolName ?? ev.method}</td>
-                <td className="py-2 px-3 text-zinc-400">{ev.errorCode ?? '—'}</td>
-                <td className="py-2 px-3 text-rose-300/90 break-words">{ev.errorMessage ?? '—'}</td>
+                <td className="py-2 px-3 cw-text whitespace-nowrap">{ev.toolName ?? ev.method}</td>
+                <td className="py-2 px-3 cw-text-2">{ev.errorCode ?? '—'}</td>
+                <td className="py-2 px-3 text-rose-500 break-words">{ev.errorMessage ?? '—'}</td>
               </tr>
             ))
           )}
@@ -1012,21 +1034,21 @@ export const SessionsView: React.FC<{
   const { summary } = snapshot;
   return (
     <div className="space-y-4">
-      <div className="bg-[#111317] border border-[#232730] rounded-md p-4 space-y-2 font-mono text-xs">
-        <div className="flex items-center justify-between border-b border-[#232730] pb-2.5 mb-2">
-          <h3 className="font-sans text-sm font-medium text-zinc-100">Active Session Metadata</h3>
+      <div className="cw-surface border cw-border rounded-md p-4 space-y-2 font-mono text-xs">
+        <div className="flex items-center justify-between border-b cw-border pb-2.5 mb-2">
+          <h3 className="font-sans text-sm font-medium cw-text">Active Session Metadata</h3>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onExportJsonl}
-              className="px-3 py-1 rounded bg-zinc-100 text-zinc-950 font-sans text-xs font-medium hover:bg-white transition-colors"
+              className="px-3 py-1 rounded cw-btn-primary font-sans text-xs font-medium hover:opacity-90 transition-opacity"
             >
               Export Sanitised JSONL
             </button>
             <button
               type="button"
               onClick={onClear}
-              className="px-3 py-1 rounded bg-[#161920] text-zinc-300 border border-[#272B35] hover:border-rose-500/50 hover:text-rose-300 font-sans text-xs transition-colors"
+              className="px-3 py-1 rounded cw-elevated cw-text-2 border cw-border-strong hover:border-rose-500/50 hover:text-rose-500 font-sans text-xs transition-colors"
             >
               Clear Session
             </button>
@@ -1086,18 +1108,18 @@ export const SettingsView: React.FC<{
 
   return (
     <div className="space-y-4 max-w-2xl">
-      <div className="bg-[#111317] border border-[#232730] rounded-md p-4 space-y-4">
+      <div className="cw-surface border cw-border rounded-md p-4 space-y-4">
         <div>
-          <h3 className="text-sm font-medium text-zinc-100">Privacy & Capture Controls</h3>
-          <p className="text-xs text-zinc-400 mt-0.5">
+          <h3 className="text-sm font-medium cw-text">Privacy &amp; Capture Controls</h3>
+          <p className="text-xs cw-text-2 mt-0.5">
             Local-first defaults: metadata-only inspection with automatic secret redaction.
           </p>
         </div>
 
-        <label className="flex items-center justify-between gap-4 py-2 border-t border-[#1D2028] cursor-pointer">
+        <label className="flex items-center justify-between gap-4 py-2 border-t cw-border cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-zinc-200">Opt-In Payload Capture</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-xs font-medium cw-text">Opt-In Payload Capture</div>
+            <div className="text-[11px] cw-text-2">
               Store request and response JSON bodies in bounded memory (off by default).
             </div>
           </div>
@@ -1106,14 +1128,14 @@ export const SettingsView: React.FC<{
             checked={config.capturePayloads}
             disabled={saving}
             onChange={(e) => apply({ capturePayloads: e.target.checked })}
-            className="h-4 w-4 accent-zinc-200"
+            className="h-4 w-4 accent-zinc-500"
           />
         </label>
 
-        <label className="flex items-center justify-between gap-4 py-2 border-t border-[#1D2028] cursor-pointer">
+        <label className="flex items-center justify-between gap-4 py-2 border-t cw-border cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-zinc-200">Automatic Secret Redaction</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-xs font-medium cw-text">Automatic Secret Redaction</div>
+            <div className="text-[11px] cw-text-2">
               Redact API keys, bearer tokens, JWTs, passwords, and private keys before storage or export.
             </div>
           </div>
@@ -1122,15 +1144,15 @@ export const SettingsView: React.FC<{
             checked={config.redactSecrets}
             disabled={saving}
             onChange={(e) => apply({ redactSecrets: e.target.checked })}
-            className="h-4 w-4 accent-zinc-200"
+            className="h-4 w-4 accent-zinc-500"
           />
         </label>
       </div>
 
-      <div className="bg-[#111317] border border-[#232730] rounded-md p-4 space-y-3">
+      <div className="cw-surface border cw-border rounded-md p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-medium text-zinc-100">Context Window & Thresholds</h3>
-          <p className="text-xs text-zinc-400 mt-0.5">
+          <h3 className="text-sm font-medium cw-text">Context Window &amp; Thresholds</h3>
+          <p className="text-xs cw-text-2 mt-0.5">
             Configure target model context window size for estimated consumption percentages.
           </p>
         </div>
@@ -1146,8 +1168,8 @@ export const SettingsView: React.FC<{
               }}
               className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
                 config.contextWindowTokens === p.value
-                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold'
-                  : 'bg-[#0B0C0E] text-zinc-300 border-[#272B35] hover:border-zinc-500'
+                  ? 'cw-btn-primary border-transparent font-semibold'
+                  : 'cw-bg cw-text-2 cw-border-strong hover:cw-text'
               }`}
             >
               {p.label}
@@ -1157,33 +1179,33 @@ export const SettingsView: React.FC<{
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Custom Window (tokens)</label>
+            <label className="block text-[11px] cw-text-2 mb-1">Custom Window (tokens)</label>
             <input
               type="number"
               min={1024}
               value={customWindow}
               onChange={(e) => setCustomWindow(e.target.value)}
-              className="w-full bg-[#0B0C0E] border border-[#272B35] rounded px-2.5 py-1 text-xs font-mono text-zinc-200"
+              className="w-full cw-bg border cw-border-strong rounded px-2.5 py-1 text-xs font-mono cw-text"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Oversized Response (KB)</label>
+            <label className="block text-[11px] cw-text-2 mb-1">Oversized Response (KB)</label>
             <input
               type="number"
               min={1}
               value={oversizedKb}
               onChange={(e) => setOversizedKb(e.target.value)}
-              className="w-full bg-[#0B0C0E] border border-[#272B35] rounded px-2.5 py-1 text-xs font-mono text-zinc-200"
+              className="w-full cw-bg border cw-border-strong rounded px-2.5 py-1 text-xs font-mono cw-text"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Slow Tool Threshold (ms)</label>
+            <label className="block text-[11px] cw-text-2 mb-1">Slow Tool Threshold (ms)</label>
             <input
               type="number"
               min={10}
               value={slowMs}
               onChange={(e) => setSlowMs(e.target.value)}
-              className="w-full bg-[#0B0C0E] border border-[#272B35] rounded px-2.5 py-1 text-xs font-mono text-zinc-200"
+              className="w-full cw-bg border cw-border-strong rounded px-2.5 py-1 text-xs font-mono cw-text"
             />
           </div>
         </div>
@@ -1199,7 +1221,7 @@ export const SettingsView: React.FC<{
                 slowToolMs: Number(slowMs) || 1000,
               })
             }
-            className="px-3 py-1.5 rounded bg-zinc-100 text-zinc-950 text-xs font-medium hover:bg-white transition-colors"
+            className="px-3 py-1.5 rounded cw-btn-primary text-xs font-medium hover:opacity-90 transition-opacity"
           >
             {saving ? 'Saving...' : 'Apply Thresholds'}
           </button>

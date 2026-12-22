@@ -21,15 +21,15 @@ type NavTab =
   | 'sessions'
   | 'settings';
 
-const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'traffic', label: 'Live Traffic' },
-  { id: 'tokens', label: 'Token Inspector' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'tools', label: 'Tools' },
-  { id: 'errors', label: 'Errors' },
-  { id: 'sessions', label: 'Sessions' },
-  { id: 'settings', label: 'Settings' },
+const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; keyHint: string }> = [
+  { id: 'overview', label: 'Overview', keyHint: '1' },
+  { id: 'traffic', label: 'Live Traffic', keyHint: '2' },
+  { id: 'tokens', label: 'Token Inspector', keyHint: '3' },
+  { id: 'performance', label: 'Performance', keyHint: '4' },
+  { id: 'tools', label: 'Tools', keyHint: '5' },
+  { id: 'errors', label: 'Errors', keyHint: '6' },
+  { id: 'sessions', label: 'Sessions', keyHint: '7' },
+  { id: 'settings', label: 'Settings', keyHint: '8' },
 ];
 
 function getInitialToken(): string {
@@ -42,17 +42,56 @@ function getInitialToken(): string {
   return sessionStorage.getItem('cw_trace_token') ?? '';
 }
 
+function getInitialTab(): NavTab {
+  const params = new URLSearchParams(window.location.search);
+  const view = params.get('view') as NavTab | null;
+  if (view && NAV_ITEMS.some((n) => n.id === view)) {
+    return view;
+  }
+  return 'overview';
+}
+
+function getInitialTheme(): 'dark' | 'light' {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get('theme');
+  if (q === 'light' || q === 'dark') return q;
+  const saved = localStorage.getItem('cw_trace_theme');
+  if (saved === 'light' || saved === 'dark') return saved;
+  return 'dark';
+}
+
 export const App: React.FC = () => {
   const [token, setToken] = useState<string>(getInitialToken);
   const [tokenInput, setTokenInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
-  const [tab, setTab] = useState<NavTab>('overview');
+  const [tab, setTab] = useState<NavTab>(getInitialTab);
+  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    localStorage.setItem('cw_trace_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const idx = Number(e.key);
+      if (idx >= 1 && idx <= NAV_ITEMS.length) {
+        const target = NAV_ITEMS[idx - 1];
+        if (target) setTab(target.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const fetchSnapshot = useCallback(async (tok: string) => {
     const res = await fetch('/api/snapshot', {
@@ -186,7 +225,7 @@ export const App: React.FC = () => {
 
   if (!token || authError) {
     return (
-      <div className="min-h-screen bg-[#0B0C0E] flex items-center justify-center p-4">
+      <div className="min-h-screen cw-bg flex items-center justify-center p-4">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -197,35 +236,36 @@ export const App: React.FC = () => {
               setToken(trimmed);
             }
           }}
-          className="w-full max-w-md bg-[#111317] border border-[#232730] rounded-md p-6 space-y-4"
+          className="w-full max-w-md cw-surface border cw-border rounded-md p-6 space-y-4"
         >
           <div>
-            <div className="font-mono text-xs uppercase tracking-widest text-zinc-400">
+            <div className="font-mono text-xs uppercase tracking-widest cw-text-2">
               CODEWRKS Trace
             </div>
-            <h1 className="text-base font-semibold text-zinc-100 mt-1">
+            <h1 className="text-base font-semibold cw-text mt-1">
               Session Authentication Required
             </h1>
-            <p className="text-xs text-zinc-400 mt-1">
+            <p className="text-xs cw-text-2 mt-1">
               Paste the per-session access token printed to stderr when starting{' '}
-              <code className="text-zinc-200">codewrks-trace</code>.
+              <code className="cw-text">codewrks-trace</code>.
             </p>
           </div>
           {authError && (
-            <div className="text-xs font-mono text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded px-3 py-2">
+            <div className="text-xs font-mono text-rose-500 bg-rose-500/10 border border-rose-500/25 rounded px-3 py-2">
               {authError}
             </div>
           )}
           <input
             type="password"
+            aria-label="Session access token"
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
             placeholder="64-character hex session token"
-            className="w-full bg-[#0B0C0E] border border-[#272B35] rounded px-3 py-2 text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-500"
+            className="w-full cw-bg border cw-border-strong rounded px-3 py-2 text-xs font-mono cw-text focus:outline-none focus:border-zinc-500"
           />
           <button
             type="submit"
-            className="w-full py-2 rounded bg-zinc-100 text-zinc-950 text-xs font-semibold hover:bg-white transition-colors"
+            className="w-full py-2 rounded cw-btn-primary text-xs font-semibold hover:opacity-90 transition-opacity"
           >
             Connect to Local Session
           </button>
@@ -237,18 +277,18 @@ export const App: React.FC = () => {
   const summary = snapshot?.summary;
 
   return (
-    <div className="min-h-screen bg-[#0B0C0E] text-zinc-100 flex">
+    <div className="min-h-screen cw-bg cw-text flex">
       {/* Slim Monochrome Sidebar */}
-      <aside className="w-52 shrink-0 bg-[#0E1014] border-r border-[#232730] flex flex-col justify-between">
+      <aside className="w-52 shrink-0 cw-sidebar border-r cw-border flex flex-col justify-between">
         <div>
-          <div className="px-4 py-3.5 border-b border-[#232730]">
+          <div className="px-4 py-3.5 border-b cw-border">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold tracking-wider text-zinc-100">
+              <span className="font-mono text-xs font-semibold tracking-wider cw-text">
                 CODEWRKS TRACE
               </span>
-              <span className="font-mono text-[10px] text-zinc-500">v0.1.0</span>
+              <span className="font-mono text-[10px] cw-text-muted">v0.1.0</span>
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5 truncate">
+            <div className="text-[11px] cw-text-muted mt-0.5 truncate">
               MCP Context &amp; Perf
             </div>
           </div>
@@ -263,15 +303,19 @@ export const App: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded text-xs transition-colors ${
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded text-xs transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
                     active
-                      ? 'bg-[#1A1E26] text-zinc-100 font-medium border border-[#2A303C]'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#14171D] border border-transparent'
+                      ? 'cw-selected cw-text font-medium border cw-border-strong'
+                      : 'cw-text-2 hover:cw-text hover:cw-elevated border border-transparent'
                   }`}
                 >
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] cw-text-muted w-3">{item.keyHint}</span>
+                    <span>{item.label}</span>
+                  </span>
                   {errorCount > 0 && (
-                    <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25">
+                    <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-500 border border-rose-500/25">
                       {errorCount}
                     </span>
                   )}
@@ -281,22 +325,22 @@ export const App: React.FC = () => {
           </nav>
         </div>
 
-        <div className="p-3 border-t border-[#232730] space-y-2 text-[11px]">
-          <div className="flex items-center gap-2 font-mono text-zinc-400">
+        <div className="p-3 border-t cw-border space-y-2 text-[11px]">
+          <div className="flex items-center gap-2 font-mono cw-text-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                connected ? 'bg-emerald-400' : 'bg-amber-400'
+                connected ? 'bg-emerald-500' : 'bg-amber-500'
               }`}
             />
             <span>{connected ? 'Loopback Live' : 'Reconnecting...'}</span>
           </div>
-          <div className="text-zinc-500 font-mono text-[10px]">
+          <div className="cw-text-muted font-mono text-[10px]">
             Precision-built by{' '}
             <a
               href="https://codewrks.co.uk"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-zinc-300 hover:text-white underline decoration-zinc-700"
+              className="cw-text-2 hover:cw-text underline decoration-zinc-500/40"
             >
               &gt; codewrks_
             </a>
@@ -306,40 +350,50 @@ export const App: React.FC = () => {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-11 border-b border-[#232730] bg-[#0E1014] px-4 flex items-center justify-between gap-3 shrink-0">
+        <header className="h-11 border-b cw-border cw-sidebar px-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="text-xs font-medium text-zinc-200">
+            <h1 className="text-xs font-semibold cw-text">
               {NAV_ITEMS.find((n) => n.id === tab)?.label}
-            </span>
+            </h1>
             {summary && (
-              <span className="font-mono text-[11px] text-zinc-500 truncate hidden sm:inline">
+              <span className="font-mono text-[11px] cw-text-muted truncate hidden sm:inline">
                 {summary.sessionId} · {summary.transport}
                 {summary.protocolVersion ? ` · MCP ${summary.protocolVersion}` : ''}
                 {summary.serverName ? ` · ${summary.serverName}` : ''}
               </span>
             )}
           </div>
-          {summary && (
-            <div className="flex items-center gap-2.5 font-mono text-[11px]">
-              <span
-                className={`px-2 py-0.5 rounded border ${
-                  summary.capturePayloads
-                    ? 'bg-amber-500/10 text-amber-300 border-amber-500/25'
-                    : 'bg-[#161920] text-zinc-400 border-[#272B35]'
-                }`}
-              >
-                {summary.capturePayloads ? 'Payloads: Opt-In' : 'Metadata-Only'}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-[#161920] text-zinc-300 border border-[#272B35]">
-                Ctx ~{summary.estimatedContextPercent.toFixed(1)}%
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 font-mono text-[11px]">
+            {summary && (
+              <>
+                <span
+                  className={`px-2 py-0.5 rounded border ${
+                    summary.capturePayloads
+                      ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
+                      : 'cw-elevated cw-text-2 cw-border'
+                  }`}
+                >
+                  {summary.capturePayloads ? 'Payloads: Opt-In' : 'Metadata-Only'}
+                </span>
+                <span className="px-2 py-0.5 rounded cw-elevated cw-text-2 border cw-border">
+                  Ctx ~{summary.estimatedContextPercent.toFixed(1)}%
+                </span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              className="px-2 py-0.5 rounded cw-elevated cw-text-2 border cw-border hover:cw-border-strong transition-colors"
+            >
+              {theme === 'dark' ? 'Light' : 'Dark'}
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 overflow-y-auto">
           {!snapshot ? (
-            <div className="py-16 text-center text-xs text-zinc-500 font-mono">
+            <div className="py-16 text-center text-xs cw-text-muted font-mono">
               Loading session telemetry...
             </div>
           ) : (

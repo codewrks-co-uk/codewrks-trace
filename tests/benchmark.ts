@@ -7,19 +7,20 @@ import { ObservabilityEngine } from '../src/observability/store.js';
 import { StdioProxy } from '../src/proxy/stdio-proxy.js';
 
 const SYNTHETIC_STDIO = path.resolve(import.meta.dirname, 'fixtures', 'synthetic-mcp-stdio.mjs');
-const ITERATIONS = 300;
+const ITERATIONS = 500;
 
 function stats(arr: number[]) {
   const sorted = [...arr].sort((a, b) => a - b);
   const sum = arr.reduce((a, b) => a + b, 0);
   return {
-    avgMs: sum / arr.length,
-    p50Ms: sorted[Math.floor(sorted.length * 0.5)] ?? 0,
-    p95Ms: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
+    avgMs: Number((sum / arr.length).toFixed(4)),
+    p50Ms: Number((sorted[Math.floor(sorted.length * 0.5)] ?? 0).toFixed(4)),
+    p95Ms: Number((sorted[Math.floor(sorted.length * 0.95)] ?? 0).toFixed(4)),
+    p99Ms: Number((sorted[Math.floor(sorted.length * 0.99)] ?? 0).toFixed(4)),
   };
 }
 
-async function benchDirect(): Promise<number[]> {
+async function benchDirect() {
   const child = spawn(process.execPath, [SYNTHETIC_STDIO], { stdio: ['pipe', 'pipe', 'pipe'] });
   const parser = new NdjsonLineParser();
   const latencies: number[] = [];
@@ -43,11 +44,12 @@ async function benchDirect(): Promise<number[]> {
     latencies.push(performance.now() - t0);
   }
   child.kill('SIGTERM');
-  return latencies;
+  return stats(latencies);
 }
 
-async function benchProxied(capturePayloads: boolean): Promise<number[]> {
-  const engine = new ObservabilityEngine({ transport: 'stdio', capturePayloads });
+async function benchProxied(capturePayloads: boolean) {
+  const memBefore = process.memoryUsage();
+  const engine = new ObservabilityEngine({ transport: 'stdio', capturePayloads, maxEvents: 2000 });
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
@@ -83,11 +85,31 @@ async function benchProxied(capturePayloads: boolean): Promise<number[]> {
   }
   await proxy.stop();
   await exitP;
-  return latencies;
+  const memAfter = process.memoryUsage();
+  return {
+    latency: stats(latencies),
+    heapDeltaMb: Number(((memAfter.heapUsed - memBefore.heapUsed) / (1024 * 1024)).toFixed(2)),
+    rssMb: Number((memAfter.rss / (1024 * 1024)).toFixed(2)),
+  };
 }
 
-const direct = stats(await benchDirect());
-const metaOnly = stats(await benchProxied(false));
-const fullPayload = stats(await benchProxied(true));
+const direct = await benchDirect();
+const metaOnly = await benchProxied(false);
+const fullPayload = await benchProxied(true);
 
-console.log(JSON.stringify({ iterations: ITERATIONS, direct, metaOnly, fullPayload }, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      iterations: ITERATIONS,
+      direct,
+      metaOnly,
+      fullPayload,
+      overheadAvgMs: {
+        metaOnly: Number((metaOnly.latency.avgMs - direct.avgMs).toFixed(4)),
+        fullPayload: Number((fullPayload.latency.avgMs - direct.avgMs).toFixed(4)),
+      },
+    },
+    null,
+    2,
+  ),
+);

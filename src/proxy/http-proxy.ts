@@ -63,6 +63,18 @@ export class HttpProxy {
     clientReq.on('data', (chunk: Buffer) => reqChunks.push(chunk));
     clientReq.on('end', () => {
       const bodyBuf = Buffer.concat(reqChunks);
+      const transportMeta = {
+        ...(typeof clientReq.headers['mcp-protocol-version'] === 'string'
+          ? { protocolVersion: clientReq.headers['mcp-protocol-version'] }
+          : {}),
+        ...(typeof clientReq.headers['mcp-method'] === 'string'
+          ? { mcpMethod: clientReq.headers['mcp-method'] }
+          : {}),
+        ...(typeof clientReq.headers['mcp-name'] === 'string'
+          ? { mcpName: clientReq.headers['mcp-name'] }
+          : {}),
+      };
+
       if (bodyBuf.length > 0) {
         try {
           const text = bodyBuf.toString('utf8');
@@ -74,11 +86,12 @@ export class HttpProxy {
                   connId,
                   item as JsonRpcMessage,
                   Buffer.byteLength(JSON.stringify(item), 'utf8'),
+                  transportMeta,
                 );
               }
             }
           } else if (parsed && typeof parsed === 'object') {
-            this.engine.recordClientMessage(connId, parsed as JsonRpcMessage, bodyBuf.length);
+            this.engine.recordClientMessage(connId, parsed as JsonRpcMessage, bodyBuf.length, transportMeta);
           }
         } catch {
           // Non-JSON body; forward verbatim
