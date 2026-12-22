@@ -4,39 +4,41 @@
   :root,
   html[data-theme="dark"] {
     color-scheme: dark;
-    --cw-bg: #0b0c0e;
-    --cw-sidebar: #0e1014;
-    --cw-surface: #111317;
-    --cw-elevated: #161920;
-    --cw-selected: #1d222c;
-    --cw-border: #232730;
-    --cw-border-strong: #2e3440;
-    --cw-text: #f4f4f5;
-    --cw-text-secondary: #a1a1aa;
-    --cw-text-muted: #71717a;
-    --cw-accent-bg: #f4f4f5;
-    --cw-accent-fg: #09090b;
+    --cw-bg: #0a0b0e;
+    --cw-sidebar: #0e1015;
+    --cw-surface: #12151c;
+    --cw-elevated: #181c25;
+    --cw-selected: #1f2430;
+    --cw-border: #222733;
+    --cw-border-strong: #2f3646;
+    --cw-text: #f4f5f7;
+    --cw-text-secondary: #9ca3af;
+    --cw-text-muted: #6b7280;
+    --cw-accent-bg: #f4f5f7;
+    --cw-accent-fg: #090a0d;
   }
 
   html[data-theme="light"] {
     color-scheme: light;
-    --cw-bg: #f8f9fa;
-    --cw-sidebar: #f1f3f5;
+    --cw-bg: #f6f7f9;
+    --cw-sidebar: #eef0f4;
     --cw-surface: #ffffff;
-    --cw-elevated: #f4f4f5;
-    --cw-selected: #e9ecef;
-    --cw-border: #e4e4e7;
-    --cw-border-strong: #d4d4d8;
-    --cw-text: #09090b;
-    --cw-text-secondary: #52525b;
-    --cw-text-muted: #71717a;
-    --cw-accent-bg: #18181b;
+    --cw-elevated: #f3f4f7;
+    --cw-selected: #e5e8ef;
+    --cw-border: #e1e4ec;
+    --cw-border-strong: #cbd0dc;
+    --cw-text: #0b0d13;
+    --cw-text-secondary: #4b5563;
+    --cw-text-muted: #6b7280;
+    --cw-accent-bg: #111318;
     --cw-accent-fg: #ffffff;
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     background-color: var(--cw-bg);
     color: var(--cw-text);
   }
@@ -45,6 +47,10 @@
     font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+.font-sans-ui {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 .tabular-nums {

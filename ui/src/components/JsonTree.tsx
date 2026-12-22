@@ -21,15 +21,14 @@ export const JsonTree: React.FC<JsonTreeProps> = ({ data, name, depth = 0 }) => 
   if (typeof data !== 'object') {
     const color =
       typeof data === 'string'
-        ? 'text-emerald-600 dark:text-emerald-300/90'
+        ? 'text-emerald-600 dark:text-emerald-300'
         : typeof data === 'number'
-          ? 'text-sky-600 dark:text-sky-300/90'
+          ? 'text-sky-600 dark:text-sky-300'
           : typeof data === 'boolean'
-            ? 'text-amber-600 dark:text-amber-300/90'
+            ? 'text-amber-600 dark:text-amber-300'
             : 'cw-text';
 
-    const display =
-      typeof data === 'string' ? `"${data}"` : String(data);
+    const display = typeof data === 'string' ? `"${data}"` : String(data);
 
     return (
       <div className="font-mono text-[12px] leading-5 pl-3 break-all">

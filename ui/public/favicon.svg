@@ -1,6 +1,32 @@
-<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="100" height="100" rx="18" fill="#0B0C0E"/>
-  <polygon points="12,15 88,15 94,21 94,27 6,27 6,21" fill="#00E5FF"/>
-  <polygon points="6,33 47,33 47,90 41,90 35,84 35,45 12,45 6,39" fill="#00E5FF"/>
-  <polygon points="53,33 94,33 94,39 88,45 65,45 65,84 59,90 53,90" fill="#00E5FF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080" fill="none">
+  <!-- Centered Monolith Emblem (Transparent Canvas) -->
+  <g transform="translate(276, 222) scale(2.2)">
+    <ellipse cx="120" cy="266" rx="68" ry="7" fill="#000000" fill-opacity="0.6"/>
+    <!-- Top-left bracket (<) -->
+    <polygon points="22,88 94,16 108,26 36,98" fill="#D8D8D4"/>
+    <polygon points="62,88 94,56 108,66 76,98" fill="#8E8E8A"/>
+    <polygon points="22,88 36,98 90,152 76,142" fill="#9B9B97"/>
+    <polygon points="36,98 108,26 128,46 76,98 110,132 90,152" fill="#F5F5F3"/>
+    <!-- Top-right bracket (>) -->
+    <polygon points="132,46 152,26 224,98 204,98 152,46" fill="#3E3E3C"/>
+    <polygon points="116,62 132,46 168,82 152,98" fill="#111111"/>
+    <polygon points="152,26 224,98 166,156 146,136 184,98 132,46" fill="#1D1D1D" stroke="#F5F5F3" stroke-opacity="0.25" stroke-width="1.5"/>
+    <!-- Central diamond dot -->
+    <polygon points="110,88 124,74 132,82 118,96" fill="#8E8E8A"/>
+    <polygon points="124,74 138,88 124,102 110,88" fill="#F5F5F3"/>
+    <!-- Central keystone (^) -->
+    <polygon points="84,154 124,114 124,138 102,160" fill="#A6A6A2"/>
+    <polygon points="124,138 146,160 164,154 124,114" fill="#858581"/>
+    <polygon points="124,106 166,148 148,166 124,142 100,166 82,148" fill="#F5F5F3"/>
+    <!-- Bottom monolith base (V) -->
+    <polygon points="44,174 72,146 98,172 70,200" fill="#6E6E6A"/>
+    <polygon points="72,146 124,198 124,214 70,200" fill="#2A2A29"/>
+    <polygon points="44,174 70,200 124,254 124,264 44,184" fill="#141414"/>
+    <polygon points="44,174 72,146 124,198 124,264" fill="#191919" stroke="#F5F5F3" stroke-opacity="0.2" stroke-width="1.5"/>
+    <polygon points="44,174 72,146 94,168 66,196" fill="#5A5A57"/>
+    <polygon points="66,196 94,168 124,198 124,264" fill="#191919"/>
+    <polygon points="124,198 176,146 190,160 124,226" fill="#CFCFCB"/>
+    <polygon points="124,198 176,146 204,174 124,264" fill="#F5F5F3"/>
+    <line x1="124" y1="198" x2="124" y2="264" stroke="#080808" stroke-width="1.5" stroke-opacity="0.6"/>
+  </g>
 </svg>

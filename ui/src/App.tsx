@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { TraceLogo } from './components/TraceLogo';
+import { CodewrksLogo } from './components/CodewrksLogo';
 import {
   ErrorsView,
   LiveTrafficView,
@@ -22,16 +22,115 @@ type NavTab =
   | 'sessions'
   | 'settings';
 
-const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; keyHint: string }> = [
-  { id: 'overview', label: 'Overview', keyHint: '1' },
-  { id: 'traffic', label: 'Live Traffic', keyHint: '2' },
-  { id: 'tokens', label: 'Token Inspector', keyHint: '3' },
-  { id: 'performance', label: 'Performance', keyHint: '4' },
-  { id: 'tools', label: 'Tools', keyHint: '5' },
-  { id: 'errors', label: 'Errors', keyHint: '6' },
-  { id: 'sessions', label: 'Sessions', keyHint: '7' },
-  { id: 'settings', label: 'Settings', keyHint: '8' },
+interface NavItem {
+  id: NavTab;
+  label: string;
+  group: 'Observability' | 'Inspection' | 'System';
+  keyHint: string;
+  icon: React.ReactNode;
+}
+
+const iconClass = 'size-4 shrink-0 opacity-80';
+
+const NAV_ITEMS: ReadonlyArray<NavItem> = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    group: 'Observability',
+    keyHint: '1',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'traffic',
+    label: 'Live Traffic',
+    group: 'Observability',
+    keyHint: '2',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <path d="M4 7h16M4 12h16M4 17h10" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'tokens',
+    label: 'Token Inspector',
+    group: 'Observability',
+    keyHint: '3',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5v5l3.2 2" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'performance',
+    label: 'Performance',
+    group: 'Observability',
+    keyHint: '4',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <path d="M3 17l5-5 4 3 8-9" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'tools',
+    label: 'Tools',
+    group: 'Inspection',
+    keyHint: '5',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2-2 1.5-3.5z" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'errors',
+    label: 'Errors',
+    group: 'Inspection',
+    keyHint: '6',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <path d="M12 4L3 20h18L12 4z" strokeLinejoin="round" />
+        <path d="M12 10v4M12 17h.01" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'sessions',
+    label: 'Sessions',
+    group: 'System',
+    keyHint: '7',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <rect x="3.5" y="5" width="17" height="14" rx="2" />
+        <path d="M7.5 10l2.5 2-2.5 2M12.5 14h4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    group: 'System',
+    keyHint: '8',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className={iconClass}>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18" strokeLinecap="round" />
+      </svg>
+    ),
+  },
 ];
+
+const NAV_GROUPS: ReadonlyArray<NavItem['group']> = ['Observability', 'Inspection', 'System'];
 
 function getInitialToken(): string {
   const params = new URLSearchParams(window.location.search);
@@ -226,7 +325,7 @@ export const App: React.FC = () => {
 
   if (!token || authError) {
     return (
-      <div className="min-h-screen cw-bg flex items-center justify-center p-4">
+      <div className="min-h-screen cw-bg flex items-center justify-center p-6 font-sans-ui">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -237,25 +336,30 @@ export const App: React.FC = () => {
               setToken(trimmed);
             }
           }}
-          className="w-full max-w-md cw-surface border cw-border rounded-md p-6 space-y-4"
+          className="w-full max-w-md cw-surface border cw-border rounded-lg p-7 space-y-5"
         >
-          <div className="flex items-center gap-2.5">
-            <TraceLogo className="size-7 text-[#0284C7] dark:text-[#00E5FF] shrink-0" />
+          <div className="flex items-center gap-3.5">
+            <CodewrksLogo className="size-12 shrink-0" />
             <div>
-              <div className="font-mono text-xs uppercase tracking-widest cw-text-2">
+              <div className="text-[17px] font-semibold tracking-tight cw-text">
                 CODEWRKS Trace
               </div>
-              <h1 className="text-base font-semibold cw-text mt-0.5">
-                Session Authentication Required
-              </h1>
+              <div className="text-xs cw-text-2 mt-0.5">
+                Local MCP Observability &amp; Context Intelligence
+              </div>
             </div>
           </div>
-          <p className="text-xs cw-text-2">
-            Paste the per-session access token printed to stderr when starting{' '}
-            <code className="cw-text">codewrks-trace</code>.
-          </p>
+          <div className="border-t cw-border pt-4">
+            <h1 className="text-sm font-semibold cw-text">
+              Session Authentication Required
+            </h1>
+            <p className="text-xs cw-text-2 mt-1 leading-relaxed">
+              Enter the 256-bit per-session access token printed to stderr when starting{' '}
+              <code className="font-mono cw-text">codewrks-trace</code>.
+            </p>
+          </div>
           {authError && (
-            <div className="text-xs font-mono text-rose-500 bg-rose-500/10 border border-rose-500/25 rounded px-3 py-2">
+            <div className="text-xs text-rose-500 bg-rose-500/10 border border-rose-500/25 rounded-md px-3 py-2">
               {authError}
             </div>
           )}
@@ -264,12 +368,12 @@ export const App: React.FC = () => {
             aria-label="Session access token"
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="64-character hex session token"
-            className="w-full cw-bg border cw-border-strong rounded px-3 py-2 text-xs font-mono cw-text focus:outline-none focus:border-zinc-500"
+            placeholder="Paste 64-character hex session token"
+            className="w-full cw-bg border cw-border-strong rounded-md px-3.5 py-2.5 text-xs font-mono cw-text focus:outline-none focus:border-zinc-500"
           />
           <button
             type="submit"
-            className="w-full py-2 rounded cw-btn-primary text-xs font-semibold hover:opacity-90 transition-opacity"
+            className="w-full py-2.5 rounded-md cw-btn-primary text-xs font-semibold hover:opacity-90 transition-opacity"
           >
             Connect to Local Session
           </button>
@@ -279,93 +383,122 @@ export const App: React.FC = () => {
   }
 
   const summary = snapshot?.summary;
+  const activeNav = NAV_ITEMS.find((n) => n.id === tab);
 
   return (
-    <div className="min-h-screen cw-bg cw-text flex">
-      {/* Slim Monochrome Sidebar */}
-      <aside className="w-52 shrink-0 cw-sidebar border-r cw-border flex flex-col justify-between">
+    <div className="min-h-screen cw-bg cw-text flex font-sans-ui">
+      {/* Architectural Sans-Serif Sidebar */}
+      <aside className="w-64 shrink-0 cw-sidebar border-r cw-border flex flex-col justify-between">
         <div>
-          <div className="px-3.5 py-3 border-b cw-border flex items-center gap-2.5">
-            <TraceLogo className="size-6 text-[#0284C7] dark:text-[#00E5FF] shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-mono text-xs font-semibold tracking-wider cw-text truncate">
-                  CODEWRKS TRACE
-                </span>
-                <span className="font-mono text-[10px] cw-text-muted">v0.1.0</span>
+          {/* Prominent Brand Header — Transparent Monolith + Clear Sans Title */}
+          <div className="px-4 py-4 border-b cw-border flex items-center gap-3">
+            <CodewrksLogo className="size-11 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold tracking-tight cw-text leading-tight whitespace-nowrap">
+                CODEWRKS Trace
               </div>
-              <div className="text-[11px] cw-text-muted truncate">
-                MCP Context &amp; Perf
+              <div className="text-[11.5px] cw-text-2 mt-0.5 flex items-center gap-1.5">
+                <span>MCP Observability</span>
+                <span className="cw-text-muted">·</span>
+                <span className="tabular-nums cw-text-muted">v0.1.0</span>
               </div>
             </div>
           </div>
 
-          <nav className="p-2 space-y-0.5" aria-label="Primary">
-            {NAV_ITEMS.map((item) => {
-              const active = tab === item.id;
-              const errorCount =
-                item.id === 'errors' && summary ? summary.totalErrors : 0;
+          {/* Grouped Sans-Serif Navigation */}
+          <nav className="px-3 py-3 space-y-4" aria-label="Primary">
+            {NAV_GROUPS.map((group) => {
+              const items = NAV_ITEMS.filter((i) => i.group === group);
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded text-xs transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-                    active
-                      ? 'cw-selected cw-text font-medium border cw-border-strong'
-                      : 'cw-text-2 hover:cw-text hover:cw-elevated border border-transparent'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] cw-text-muted w-3">{item.keyHint}</span>
-                    <span>{item.label}</span>
-                  </span>
-                  {errorCount > 0 && (
-                    <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-500 border border-rose-500/25">
-                      {errorCount}
-                    </span>
-                  )}
-                </button>
+                <div key={group}>
+                  <div className="px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider cw-text-muted">
+                    {group}
+                  </div>
+                  <div className="space-y-0.5">
+                    {items.map((item) => {
+                      const active = tab === item.id;
+                      const errorCount =
+                        item.id === 'errors' && summary ? summary.totalErrors : 0;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setTab(item.id)}
+                          aria-current={active ? 'page' : undefined}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
+                            active
+                              ? 'cw-selected cw-text font-medium border cw-border-strong'
+                              : 'cw-text-2 hover:cw-text hover:cw-elevated border border-transparent'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            {item.icon}
+                            <span>{item.label}</span>
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            {errorCount > 0 && (
+                              <span className="tabular-nums text-[11px] font-medium px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/25">
+                                {errorCount}
+                              </span>
+                            )}
+                            <span className="text-[11px] tabular-nums cw-text-muted">
+                              {item.keyHint}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </nav>
         </div>
 
-        <div className="p-3 border-t cw-border space-y-2.5 text-[11px]">
+        {/* Bottom Session Telemetry & CODEWRKS Signature */}
+        <div className="p-3.5 border-t cw-border space-y-3 text-xs">
           {summary && (
-            <div className="cw-surface border cw-border rounded-md p-2.5 space-y-1.5 font-mono text-[10px]">
-              <div className="flex items-center justify-between cw-text-2">
-                <span>Context Est.</span>
-                <span className="cw-text">{summary.estimatedContextPercent.toFixed(1)}%</span>
+            <div className="cw-surface border cw-border rounded-md p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="cw-text-2">Context Window</span>
+                <span className="font-medium tabular-nums cw-text">
+                  {summary.estimatedContextPercent.toFixed(1)}%
+                </span>
               </div>
-              <div className="h-1 w-full cw-elevated rounded-full overflow-hidden">
+              <div className="h-1.5 w-full cw-elevated rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#0284C7] dark:bg-[#00E5FF] transition-all duration-300"
-                  style={{ width: `${Math.min(100, summary.estimatedContextPercent)}%` }}
+                  className="h-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(2, summary.estimatedContextPercent))}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between cw-text-muted pt-0.5">
-                <span>Buffer</span>
-                <span>{summary.storedEvents}/{summary.maxEvents}</span>
+              <div className="flex items-center justify-between text-[11px] cw-text-muted pt-0.5">
+                <span>Ring Buffer</span>
+                <span className="tabular-nums">
+                  {summary.storedEvents} / {summary.maxEvents}
+                </span>
               </div>
             </div>
           )}
-          <div className="flex items-center gap-2 font-mono cw-text-2">
-            <span
-              className={`size-2 rounded-full ${
-                connected ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-            />
-            <span>{connected ? 'Loopback Live' : 'Reconnecting...'}</span>
+
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs cw-text-2">
+              <span
+                className={`size-2 rounded-full ${
+                  connected ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              <span className="font-medium">{connected ? 'Loopback Live' : 'Reconnecting'}</span>
+            </div>
+            <span className="text-[11px] font-mono cw-text-muted">127.0.0.1</span>
           </div>
-          <div className="cw-text-muted font-mono text-[10px]">
+
+          <div className="cw-text-muted text-[11px] pt-0.5 border-t cw-border">
             Precision-built by{' '}
             <a
               href="https://codewrks.co.uk"
               target="_blank"
               rel="noopener noreferrer"
-              className="cw-text-2 hover:cw-text underline decoration-zinc-500/40"
+              className="font-mono cw-text-2 hover:cw-text underline decoration-zinc-500/40"
             >
               &gt; codewrks_
             </a>
@@ -373,35 +506,48 @@ export const App: React.FC = () => {
         </div>
       </aside>
 
-      {/* Main Content */}
+      {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-11 border-b cw-border cw-sidebar px-4 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <h1 className="text-xs font-semibold cw-text">
-              {NAV_ITEMS.find((n) => n.id === tab)?.label}
+        <header className="h-14 border-b cw-border cw-surface px-6 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-xs font-medium cw-text-muted hidden sm:inline">
+              CODEWRKS Trace
+            </span>
+            <span className="cw-text-muted hidden sm:inline">/</span>
+            <h1 className="text-[15px] font-semibold tracking-tight cw-text">
+              {activeNav?.label}
             </h1>
             {summary && (
-              <span className="font-mono text-[11px] cw-text-muted truncate hidden sm:inline">
-                {summary.sessionId} · {summary.transport}
-                {summary.protocolVersion ? ` · MCP ${summary.protocolVersion}` : ''}
-                {summary.serverName ? ` · ${summary.serverName}` : ''}
-              </span>
+              <div className="hidden md:flex items-center gap-2 ml-2 pl-3 border-l cw-border text-xs cw-text-2 truncate">
+                {summary.serverName && (
+                  <span className="font-medium cw-text">{summary.serverName}</span>
+                )}
+                <span>·</span>
+                <span className="uppercase text-[11px] tracking-wide">{summary.transport}</span>
+                {summary.protocolVersion && (
+                  <>
+                    <span>·</span>
+                    <span className="tabular-nums">MCP {summary.protocolVersion}</span>
+                  </>
+                )}
+              </div>
             )}
           </div>
-          <div className="flex items-center gap-2 font-mono text-[11px]">
+
+          <div className="flex items-center gap-2.5 text-xs">
             {summary && (
               <>
                 <span
-                  className={`px-2 py-0.5 rounded border ${
+                  className={`px-2.5 py-1 rounded-md font-medium border ${
                     summary.capturePayloads
-                      ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
                       : 'cw-elevated cw-text-2 cw-border'
                   }`}
                 >
                   {summary.capturePayloads ? 'Payloads: Opt-In' : 'Metadata-Only'}
                 </span>
-                <span className="px-2 py-0.5 rounded cw-elevated cw-text-2 border cw-border">
-                  Ctx ~{summary.estimatedContextPercent.toFixed(1)}%
+                <span className="px-2.5 py-1 rounded-md cw-elevated cw-text-2 border cw-border tabular-nums hidden sm:inline-block">
+                  Window: {Math.round(summary.contextWindowTokens / 1024)}K ({summary.estimatedContextPercent.toFixed(1)}%)
                 </span>
               </>
             )}
@@ -409,16 +555,16 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="px-2 py-0.5 rounded cw-elevated cw-text-2 border cw-border hover:cw-border-strong transition-colors"
+              className="px-3 py-1 rounded-md cw-elevated cw-text font-medium border cw-border hover:cw-border-strong transition-colors"
             >
-              {theme === 'dark' ? 'Light' : 'Dark'}
+              {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 overflow-y-auto">
+        <main className="flex-1 p-6 overflow-y-auto">
           {!snapshot ? (
-            <div className="py-16 text-center text-xs cw-text-muted font-mono">
+            <div className="py-20 text-center text-sm cw-text-muted">
               Loading session telemetry...
             </div>
           ) : (
