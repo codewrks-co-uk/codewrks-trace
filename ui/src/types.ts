@@ -148,4 +148,5 @@ export interface SessionSnapshot {
   opportunities: ContextOpportunity[];
   config: TraceConfig;
   canShutdown?: boolean;
+  sessionMode?: 'live' | 'demo';
 }

@@ -1,93 +1,194 @@
-# CODEWRKS Trace (`@codewrks/trace`)
+# CODEWRKS Trace
 
-**Local-first MCP observability, latency profiling, and AI context intelligence for developer-controlled Model Context Protocol connections.**
+**See what your MCP servers are really doing: latency, payload size, errors and estimated token cost, locally, with no account and no telemetry.**
 
-Maintained by **Luke Mawdsley trading as CODEWRKS Technologies** ([codewrks.co.uk](https://codewrks.co.uk) · [github.com/codewrks-co-uk](https://github.com/codewrks-co-uk)).
+Trace sits between an AI client (Antigravity, OpenCode, LM Studio, Cursor, Cline, Claude Desktop …) and one MCP server you choose. It records the traffic that passes through it and shows it in an authenticated dashboard on `127.0.0.1`.
 
----
+Maintained by **Luke Mawdsley trading as CODEWRKS Technologies** · [codewrks.co.uk](https://codewrks.co.uk) · MIT licence.
 
-## Problem Statement
-
-When debugging or running Model Context Protocol (MCP) servers, developers lack visibility into:
-- **Tool schema bloat:** How many tokens advertised `tools/list` definitions consume before a user even sends a prompt.
-- **Response bloat & repetition:** Which tool calls return oversized payloads, repeat identical requests, or consume disproportionate context window capacity.
-- **Performance bottlenecks:** Monotonic round-trip latencies (average and p95) per tool and concurrent in-flight request behaviour.
-
-CODEWRKS Trace wraps developer-controlled `stdio` and `Streamable HTTP` / `SSE` MCP connections transparently without mutating protocol messages or modifying your client configuration automatically.
-
-## Explicit Non-Goals (`v0.1.0`)
-
-- No telemetry, external analytics, cloud storage, or mandatory account.
-- No automatic modification of MCP client configuration files.
-- No unrestricted request replay in `v0.1.0` (deferred until explicit user confirmation and side-effect isolation controls are designed).
-- Does **not** claim visibility into complete LLM system prompts, provider inference time, or provider billing; token counts are clearly labelled deterministic estimates (`heuristic-bpe-v1`), distinct from measured payload bytes.
+> **Status:** `0.2.0` source release. The npm package `@codewrks/trace` is **not published yet**; install from source or from the tarball (below).
 
 ---
 
-## Quickstart
+## What Trace can and cannot monitor
+
+| Trace **can** show you | Trace **cannot** show you |
+| :--- | :--- |
+| Every JSON-RPC message between the client and the wrapped server (`tools/list`, `tools/call`, `resources/*`, `prompts/*`, notifications, errors, unknown methods) | The model's full prompt or context window |
+| Measured round-trip latency (monotonic clock) and payload bytes | Model inference time or provider billing |
+| **Estimated** tokens for requests, responses and advertised tool schemas (deterministic heuristic, always labelled an estimate) | Exact token counts for any specific model |
+| Repeated identical calls, oversized responses, slow tools, schema bloat | Traffic of MCP servers you did not wrap |
+| Request correlation, concurrency, cancellations | Anything other than the connections you explicitly route through Trace |
+
+Trace never intercepts unrelated network traffic and never modifies a client configuration without showing you a preview first.
+
+---
+
+## Quick start (about 3 minutes)
+
+You need **Node.js 20 or newer**.
+
+### 1. Install from source (works today)
 
 ```bash
-# Wrap a local stdio MCP server
-npx -y @codewrks/trace stdio --port 4319 -- npx -y @modelcontextprotocol/server-filesystem /path/to/workspace
-
-# Wrap a remote Streamable HTTP / SSE MCP server
-npx -y @codewrks/trace http --target https://mcp.example.com/mcp --listen 4320 --port 4319
-
-# Launch with built-in synthetic demo traffic
-npx -y @codewrks/trace demo --port 4319 --capture-payloads
+git clone https://github.com/codewrks-co-uk/codewrks-trace.git
+cd codewrks-trace
+npm ci
+npm run build
+node dist/cli.js --version        # 0.2.0
 ```
 
-Open the authenticated loopback URL printed to `stderr` (e.g. `http://127.0.0.1:4319/?token=<64-char-hex-token>`).
-
-On macOS, contributors can also build a standalone native Desktop application (`~/Desktop/CODEWRKS Trace.app`) that resolves Node.js automatically from Finder and authenticates via a single-use `HttpOnly` loopback cookie without exposing tokens in logs or Terminal windows:
+Or install the packaged tarball into any project (this is what the acceptance test does):
 
 ```bash
-./macos/build-desktop-app.sh
+npm pack                                   # builds first, creates codewrks-trace-0.2.0.tgz
+npm install ./codewrks-trace-0.2.0.tgz     # in a project of your choice
+npx codewrks-trace --version
 ```
 
----
+*Once published to npm* this becomes `npx -y @codewrks/trace setup`. Until the owner confirms publication, treat npm instructions as unavailable.
 
-## CLI Reference
+### 2. Connect one of your MCP servers
 
-| Flag | Default | Description |
-| :--- | :--- | :--- |
-| `--port <n>` | `4319` | Loopback (`127.0.0.1`) dashboard HTTP/WebSocket port (`0` for ephemeral). |
-| `--listen <n>` | `4320` | Loopback HTTP proxy port in `http` mode. |
-| `--target <url>` | — | Upstream MCP Streamable HTTP / SSE endpoint (`http` mode). |
-| `--capture-payloads` | `false` | Opt-in to storing redacted request/response payloads (metadata-only by default). |
-| `--no-redact` | `false` | Disable automatic secret redaction (not recommended). |
-| `--context-window <size>` | `128k` | `8k`, `16k`, `32k`, `64k`, `128k`, `256k`, or custom token count. |
-| `--max-events <n>` | `2000` | Bounded FIFO ring buffer capacity. |
-| `--max-payload-bytes <n>` | `262144` | Maximum captured payload bytes per message. |
-| `--quiet` | `false` | Suppress startup banner on `stderr`. |
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-  Client["MCP Client (Antigravity / Claude / Cursor / OpenCode)"] <-->|stdio or HTTP/SSE| Proxy["CODEWRKS Trace Proxy (Zero Mutation)"]
-  Proxy <-->|stdio or HTTP/SSE| Server["MCP Server"]
-  Proxy -.->|Passive Tap| Engine["Observability & Context Intelligence Engine"]
-  Engine -->|Redacted + Bounded| Dash["Authenticated Loopback Dashboard (127.0.0.1)"]
+```bash
+node dist/cli.js setup        # or: npx codewrks-trace setup
 ```
 
-- **Protocol Transparency:** Forwards `stdio` NDJSON and `Streamable HTTP` / `SSE` streams verbatim with backpressure handling; all Trace diagnostics go to `stderr` or the loopback dashboard, never `stdout`.
-- **Client Configuration Examples:** See [`docs/CLIENT_CONFIGS.md`](./docs/CLIENT_CONFIGS.md) for Antigravity, OpenCode, LM Studio, Claude Desktop, Cursor, and Cline.
-- **Architecture Decision Record:** See [`docs/ADR-001-architecture.md`](./docs/ADR-001-architecture.md).
+The interactive command:
+
+1. detects supported clients on your machine (Antigravity, OpenCode, LM Studio, Claude Desktop, Cursor, Cline),
+2. lets you pick **one** existing local (stdio) MCP server,
+3. shows a **preview** of the exact change (secrets are masked; environment values are never printed),
+4. saves an exact **backup** (owner-only permissions) and asks for confirmation,
+5. rewrites only that server entry.
+
+Payload capture stays **off**. Remote (HTTP) servers are not rewritten by `setup`; see [HTTP servers](#http-servers).
+
+Restart the client so it picks up the change.
+
+### 3. Watch real traffic
+
+```bash
+node dist/cli.js status       # live sessions, request count, latency, token estimate
+node dist/cli.js open         # opens the authenticated dashboard in your browser
+```
+
+Use the server normally in your client; calls appear in **Live Traffic**, with latency and estimated tokens.
+
+### 4. Undo any time
+
+```bash
+node dist/cli.js undo         # restores the original configuration (byte-identical if untouched)
+node dist/cli.js undo --list
+```
+
+If you edited the file after connecting, only the one wrapped entry is restored and your other edits are kept.
 
 ---
 
-## Security & Privacy
+## macOS app
 
-- **Loopback-only binding:** Dashboard HTTP and WebSocket servers bind strictly to `127.0.0.1`.
-- **Per-session authentication:** Unpredictable 256-bit `crypto.randomBytes(32)` token required on all `/api/*` and `/ws` requests, paired with loopback `Origin` validation.
-- **Metadata-only by default:** Payload bodies are not retained unless `--capture-payloads` is explicitly enabled.
-- **Automatic redaction:** API keys, bearer tokens, JWTs, passwords, and private key blocks are redacted prior to storage, display, WebSocket broadcast, or JSONL export.
+On macOS you can build a small native controller app (no Terminal needed afterwards):
+
+```bash
+./macos/build-desktop-app.sh        # creates ~/Desktop/CODEWRKS Trace.app (ad-hoc signed, built locally)
+```
+
+* **Live** (default): shows connection status for servers you have connected; *Connect MCP Server…* (preview, backup), *Open Live Dashboard*, *Disconnect & Restore…*. Live mode **never** starts or substitutes demo data.
+* **Demo (synthetic)**: a clearly labelled sample session with fabricated data, for exploring the interface.
+
+The app is built from source on your machine. No signed or notarised binary is distributed.
+
+![Live mode](docs/screenshots/10-macos-app-live.png)
 
 ---
+
+## Manual configuration (any client)
+
+Replace a server's command with Trace and move the original command after `--`. Example (`mcpServers` format used by Antigravity, LM Studio, Cursor, Claude Desktop, Cline):
+
+```json
+"filesystem": {
+  "command": "node",
+  "args": [
+    "/absolute/path/to/codewrks-trace/dist/cli.js",
+    "stdio", "--name", "filesystem", "--",
+    "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/folder"
+  ]
+}
+```
+
+OpenCode (`mcp` block, local server): `"command": ["node", "/abs/path/dist/cli.js", "stdio", "--", "uvx", "mcp-server-git"]`.
+
+Client-by-client details, file locations and evidence levels: [docs/CLIENT_CONFIGS.md](docs/CLIENT_CONFIGS.md).
+
+### HTTP servers
+
+```bash
+node dist/cli.js http --target https://mcp.example.com/mcp --listen 4320
+```
+
+Point the client at `http://127.0.0.1:4320/mcp`. (LM Studio rejects loopback URLs for remote MCP; use stdio there.)
+
+---
+
+## Dashboard
+
+Overview · Live Traffic · Token Inspector · Performance · Tools · Errors · Sessions · Settings, in light and dark themes.
+
+![Overview](docs/screenshots/01-overview.png)
+
+Screenshots in `docs/screenshots` (01–09) were taken from the synthetic demo session.
+
+---
+
+## Security and privacy
+
+* Dashboard binds to **127.0.0.1** only; strict `Host` and `Origin` validation.
+* Per-session 256-bit token. Browsers receive a **single-use, 30-second launch link** that is exchanged for an opaque, revocable session cookie; the token is never put in your address bar. When stderr is captured (an MCP client's log), no token is printed.
+* **Metadata-only by default.** `--capture-payloads` is opt-in; secrets are redacted before storage, display, WebSocket broadcast and JSONL export.
+* No telemetry, no accounts, no cloud storage, no uploads. Request replay is intentionally not implemented.
+* `setup` backups contain a copy of your client configuration (which may include credentials) and are stored in `~/.codewrks-trace/backups` with owner-only permissions. Delete them after you no longer need to undo.
+
+See [SECURITY.md](SECURITY.md).
+
+---
+
+## Commands
+
+| Command | Purpose |
+| :--- | :--- |
+| `codewrks-trace setup` | Interactive wrap of one server (preview, backup, confirm) |
+| `codewrks-trace setup --list [--json]` | Detected clients and servers, no changes |
+| `codewrks-trace setup --client <id> --server <name> [--config <file>] [--open] [--dry-run] [--yes]` | Non-interactive form |
+| `codewrks-trace undo [--id <id>] [--list]` | Restore the original configuration |
+| `codewrks-trace status [--json]` | Live sessions and measured/estimated figures |
+| `codewrks-trace open` | Open the authenticated dashboard of a live session |
+| `codewrks-trace stdio … -- <cmd>` / `http --target <url>` | Run the proxy directly |
+| `codewrks-trace demo` | Synthetic demo session |
+
+Options for `stdio`/`http`: `--port`, `--open`, `--name`, `--capture-payloads`, `--context-window 8k…256k`, `--max-events`, `--max-payload-bytes`, `--quiet`.
+
+---
+
+## Verified compatibility
+
+Protocol revisions and test evidence: [docs/PROTOCOL_SUPPORT.md](docs/PROTOCOL_SUPPORT.md).
+
+| Client | Evidence |
+| :--- | :--- |
+| OpenCode 2.4.4, LM Studio | Real-client acceptance runs with disposable configurations (`tests/acceptance-realworld.mjs`) |
+| Any stdio client | Clean-install acceptance with a simulated client and synthetic MCP server (`npm run test:acceptance`) |
+| Antigravity, Cursor, Cline, Claude Desktop | Configuration format confirmed or documented; **not** run live. Please report results. |
+
+## Development
+
+```bash
+npm ci && npm run typecheck && npm run build && npm run test:unit && npm run test:acceptance
+```
+
+Architecture: [docs/ADR-001-architecture.md](docs/ADR-001-architecture.md) · Changes: [CHANGELOG.md](CHANGELOG.md) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Licence
 
-MIT — Copyright © 2026 Luke Mawdsley trading as CODEWRKS Technologies. See [`LICENSE`](./LICENSE) and [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+MIT. © 2026 Luke Mawdsley trading as CODEWRKS Technologies. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

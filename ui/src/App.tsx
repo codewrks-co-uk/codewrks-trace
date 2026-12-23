@@ -465,7 +465,7 @@ export const App: React.FC = () => {
               <div className="text-[11.5px] cw-text-2 mt-0.5 flex items-center gap-1.5">
                 <span>MCP Observability</span>
                 <span className="cw-text-muted">·</span>
-                <span className="tabular-nums cw-text-muted">v0.1.0</span>
+                <span className="tabular-nums cw-text-muted">v0.2.0</span>
               </div>
             </div>
           </div>
@@ -600,6 +600,15 @@ export const App: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 text-xs">
+            {snapshot?.sessionMode === 'demo' ? (
+              <span className="px-2.5 py-1 rounded-md font-semibold border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400" title="This session shows built-in synthetic data, not real MCP traffic">
+                DEMO · SYNTHETIC DATA
+              </span>
+            ) : snapshot ? (
+              <span className="px-2.5 py-1 rounded-md font-semibold border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" title="Real traffic from a wrapped MCP server">
+                LIVE
+              </span>
+            ) : null}
             {summary && (
               <>
                 <span
@@ -630,7 +639,7 @@ export const App: React.FC = () => {
                 onClick={handleShutdown}
                 className="px-3 py-1 rounded-md cw-elevated text-rose-600 dark:text-rose-400 font-medium border cw-border hover:border-rose-500/50 transition-colors"
               >
-                Stop Demo
+                {snapshot?.sessionMode === 'demo' ? 'Stop Demo' : 'Stop Trace'}
               </button>
             )}
           </div>

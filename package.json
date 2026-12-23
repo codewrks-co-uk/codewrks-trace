@@ -1,6 +1,6 @@
 {
   "name": "@codewrks/trace",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local-first MCP observability, latency profiling, and AI context intelligence proxy for developer-controlled Model Context Protocol connections.",
   "type": "module",
   "license": "MIT",
@@ -51,7 +51,9 @@
     "test": "npm run build:core && node --test tests/*.test.ts",
     "test:unit": "tsx --test tests/*.test.ts",
     "bench": "tsx tests/benchmark.ts",
-    "check:pack": "npm pack --dry-run --cache ./.npm-cache"
+    "check:pack": "npm pack --dry-run --cache ./.npm-cache",
+    "prepack": "npm run build",
+    "test:acceptance": "node tests/acceptance-clean-install.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"
@@ -69,5 +71,8 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

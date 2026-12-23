@@ -199,7 +199,7 @@ test('DashboardServer enforces token auth, origin validation, WebSocket auth & J
 test('CLI binary responds to --version', () => {
   const cliPath = path.resolve(import.meta.dirname, '..', 'dist', 'cli.js');
   const out = execFileSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8' });
-  assert.equal(out.trim(), '0.1.0');
+  assert.equal(out.trim(), '0.2.0');
 });
 
 test('DashboardServer supports single-use launch cookie handoff, CSRF header enforcement & controlled shutdown', async () => {

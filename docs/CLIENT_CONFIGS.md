@@ -1,207 +1,77 @@
-# MCP Client Configuration Examples (Apple Silicon macOS Priority)
+# MCP Client Configuration
 
-CODEWRKS Trace wraps developer-controlled MCP connections explicitly. It **never** modifies your existing MCP client configuration files automatically.
+The easiest route is `codewrks-trace setup`, which previews, backs up and can undo each change. This page documents the underlying formats so you can edit by hand, and states what has actually been verified.
 
-## Reversible Local Testing Procedure (macOS Apple Silicon)
+> Until `@codewrks/trace` is published to npm, use the absolute path to the built CLI (`node /absolute/path/to/codewrks-trace/dist/cli.js …`) or an installed tarball. `npx -y @codewrks/trace` examples apply only after publication.
 
-Before testing with any live MCP client:
-1. **Back up** the client's config file first (e.g., `cp <config> <config>.bak`).
-2. **Wrap one server entry** using the local compiled CLI (`node "/absolute/path/to/codewrks-trace/dist/cli.js"`) or `npx -y @codewrks/trace` once published.
-3. **Revert cleanly** when finished: `mv <config>.bak <config>` and restart the client.
+## Manual procedure (reversible)
 
-> **Security Note:** Keep `--capture-payloads` disabled unless actively debugging request/response bodies. By default, CODEWRKS Trace operates in metadata-only mode with automatic secret redaction.
+1. Copy the client's config file somewhere safe (`cp mcp.json mcp.json.bak`).
+2. Pick **one** local (stdio) server entry and wrap it: Trace's command first, then `stdio --name <label> --`, then the original command and arguments.
+3. Restart the client.
+4. To undo: restore the backup (or run `codewrks-trace undo` if you used `setup`).
 
----
+Keep `--capture-payloads` off unless you are actively debugging bodies. Environment values (`env`) stay untouched in the entry.
 
-## 1. Antigravity
+## Evidence levels
 
-File: `~/.gemini/config/mcp_config.json`
+| Client | Config file | Format evidence | Live traffic through Trace |
+| :--- | :--- | :--- | :--- |
+| Antigravity | `~/.gemini/antigravity/mcp_config.json` | File exists on the test Mac; `mcpServers` with `command`/`args`/`env` | Not tested live |
+| OpenCode | `~/.config/opencode/opencode.json` | Verified on 2.4.4: top-level `mcp`, `type: local`, `command` array | **Tested** (isolated, disposable config) |
+| LM Studio | `~/.lmstudio/mcp.json` | File exists on the test Mac; `mcpServers` | **Tested** (isolated, stdio) |
+| Claude Desktop | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows `%APPDATA%\Claude\claude_desktop_config.json` | Vendor documentation | Not tested |
+| Cursor | `~/.cursor/mcp.json` (or project `.cursor/mcp.json`) | Vendor documentation | Not tested |
+| Cline | `~/.cline/data/settings/cline_mcp_settings.json`, or VS Code `globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json` | Files exist on the test Mac; local entries use `command`/`args` | Not tested |
 
-### Local `stdio` server wrapped with CODEWRKS Trace
+`setup` supports JSON files only (no comments) and only **local stdio** servers. Remote/HTTP entries are listed but never rewritten.
+
+## `mcpServers` format (Antigravity, LM Studio, Cursor, Claude Desktop, Cline)
+
+Before:
 ```json
-{
-  "mcpServers": {
-    "filesystem-traced": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@codewrks/trace",
-        "stdio",
-        "--port",
-        "4319",
-        "--",
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "/path/to/workspace"
-      ]
-    }
-  }
+"filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/folder"] }
+```
+After:
+```json
+"filesystem": {
+  "command": "node",
+  "args": [
+    "/absolute/path/to/codewrks-trace/dist/cli.js",
+    "stdio", "--name", "filesystem", "--",
+    "npx", "-y", "@modelcontextprotocol/server-filesystem", "/path/to/folder"
+  ]
 }
 ```
+Other fields (`env`, `disabled`, `autoApprove`, …) are kept as they are.
 
-### Remote Streamable HTTP server via local Trace HTTP proxy
-Start the proxy:
+## OpenCode
+
+```json
+"git": { "type": "local", "command": ["uvx", "mcp-server-git"], "enabled": true }
+```
+becomes
+```json
+"git": {
+  "type": "local",
+  "command": ["node", "/absolute/path/to/codewrks-trace/dist/cli.js", "stdio", "--name", "git", "--", "uvx", "mcp-server-git"],
+  "enabled": true
+}
+```
+OpenCode 2.4.4 probes with an MCP `2026-07-28` `server/discover` request, then `initialize`; Trace forwards both unchanged.
+
+## LM Studio
+
+Use stdio entries in `~/.lmstudio/mcp.json`. LM Studio's ephemeral MCP integration rejects `127.0.0.1` URLs ("non-public address"), so route local servers through stdio rather than the HTTP proxy.
+
+## Remote (HTTP) servers
+
 ```bash
-npx -y @codewrks/trace http --target https://mcp.example.com/mcp --listen 4320 --port 4319
+node dist/cli.js http --target https://mcp.example.com/mcp --listen 4320
 ```
-Then point Antigravity's `serverUrl` to the local proxy:
-```json
-{
-  "mcpServers": {
-    "remote-traced": {
-      "serverUrl": "http://127.0.0.1:4320/mcp"
-    }
-  }
-}
-```
+Then point the client at `http://127.0.0.1:4320/mcp`. Antigravity uses `serverUrl`; OpenCode uses `{"type":"remote","url":…}`. Authorization headers are forwarded to the upstream and redacted from anything Trace stores or displays.
 
----
+## Privacy notes
 
-## 2. OpenCode (Verified on `v2.4.4` macOS Apple Silicon)
-
-File: `~/.config/opencode/opencode.json` (or `./opencode.json` in project root)
-
-> **Verified `v2.4.4` Note:** OpenCode `v2.4.4`'s runtime engine reads server entries directly under top-level `"mcp"` (and initiates an MCP `2026-07-28` `server/discover` probe followed by `2025-11-25` `initialize`).
-
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "git-traced": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@codewrks/trace",
-        "stdio",
-        "--port",
-        "4319",
-        "--",
-        "uvx",
-        "mcp-server-git"
-      ],
-      "enabled": true
-    },
-    "remote-http-traced": {
-      "type": "remote",
-      "url": "http://127.0.0.1:4320/mcp",
-      "enabled": true
-    }
-  }
-}
-```
-
----
-
-## 3. LM Studio (Verified on macOS Apple Silicon)
-
-File: `~/.lmstudio/mcp.json` (macOS/Linux) or `%USERPROFILE%\.lmstudio\mcp.json` (Windows)
-
-> **Verified Security Note:** LM Studio's dynamic `/api/v1/chat` `ephemeral_mcp` integration rejects `127.0.0.1` loopback URLs by default (`URL resolves to a non-public address`). Local `CODEWRKS Trace` connections should therefore be configured via `stdio` in `~/.lmstudio/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "filesystem-traced": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@codewrks/trace",
-        "stdio",
-        "--port",
-        "4319",
-        "--",
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "/path/to/projects"
-      ]
-    }
-  }
-}
-```
-
----
-
-## 4. Claude Desktop
-
-File:
-- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "sqlite-traced": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@codewrks/trace",
-        "stdio",
-        "--port",
-        "4319",
-        "--",
-        "uvx",
-        "mcp-server-sqlite",
-        "--db-path",
-        "/path/to/local.db"
-      ]
-    }
-  }
-}
-```
-
----
-
-## 5. Cursor
-
-File: `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (project)
-
-```json
-{
-  "mcpServers": {
-    "workspace-traced": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@codewrks/trace",
-        "stdio",
-        "--port",
-        "4319",
-        "--",
-        "node",
-        "/path/to/your-mcp-server.js"
-      ]
-    }
-  }
-}
-```
-
----
-
-## 6. Cline (VS Code Extension)
-
-File: `~/.cline/data/settings/cline_mcp_settings.json`
-
-```json
-{
-  "mcpServers": {
-    "custom-traced": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@codewrks/trace",
-        "stdio",
-        "--port",
-        "4319",
-        "--",
-        "node",
-        "/path/to/your-mcp-server.js"
-      ],
-      "disabled": false,
-      "autoApprove": []
-    }
-  }
-}
-```
+* `setup` backups (`~/.codewrks-trace/backups/<id>/config.bak`) are exact copies of your config, which may contain credentials. They are created with owner-only permissions and are never uploaded. Delete them once you no longer need undo.
+* The dashboard token is never written to client logs; use `codewrks-trace open` for an authenticated browser link.

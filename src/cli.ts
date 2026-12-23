@@ -1,16 +1,23 @@
 #!/usr/bin/env node
+import path from 'node:path';
+import { openInBrowser, registerSession } from './registry.js';
+import { runSubcommand } from './setup/commands.js';
 import { parseContextWindowInput } from './intelligence/tokens.js';
 import { ObservabilityEngine } from './observability/store.js';
 import { HttpProxy } from './proxy/http-proxy.js';
 import { StdioProxy } from './proxy/stdio-proxy.js';
 import { DashboardServer } from './server/dashboard-server.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 function printHelp(): void {
   process.stderr.write(
     [
       'CODEWRKS Trace v' + VERSION + ' — Local-first MCP observability & AI context intelligence',
+      '',
+      'Getting started:',
+      '  codewrks-trace setup             Interactive: wrap one of your existing MCP servers (preview, backup, undo)',
+      '  codewrks-trace open | status | undo',
       '',
       'Usage:',
       '  codewrks-trace stdio [options] -- <command> [args...]',
@@ -26,6 +33,8 @@ function printHelp(): void {
       '  --context-window <size>       8k | 16k | 32k | 64k | 128k | 256k | <tokens> (default: 128k)',
       '  --max-events <n>              Bounded ring buffer size (default: 2000)',
       '  --max-payload-bytes <n>       Max captured payload bytes per message (default: 262144)',
+      '  --name <label>                Label shown in `codewrks-trace status` (used by setup)',
+      '  --open                        Open the authenticated dashboard in your browser (single-use link)',
       '  --quiet                       Suppress startup banner on stderr',
       '  -v, --version                 Print version',
       '  -h, --help                    Print help',
@@ -46,6 +55,8 @@ interface ParsedArgs {
   maxPayloadBytes: number;
   quiet: boolean;
   desktopIpc: boolean;
+  open: boolean;
+  name?: string;
   command?: string;
   commandArgs: string[];
 }
@@ -62,6 +73,7 @@ function parseCliArgs(argv: string[]): ParsedArgs {
     maxPayloadBytes: 262144,
     quiet: false,
     desktopIpc: false,
+    open: false,
     commandArgs: [],
   };
 
@@ -122,6 +134,14 @@ function parseCliArgs(argv: string[]): ParsedArgs {
     }
     if (arg === '--quiet') {
       result.quiet = true;
+      continue;
+    }
+    if (arg === '--name' && flagArgs[i + 1] !== undefined) {
+      result.name = flagArgs[++i]!.slice(0, 80);
+      continue;
+    }
+    if (arg === '--open') {
+      result.open = true;
       continue;
     }
     if (arg === '--desktop-ipc') {
@@ -239,6 +259,11 @@ async function runDemo(engine: ObservabilityEngine): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const sub = process.argv[2];
+  if (sub === 'setup' || sub === 'undo' || sub === 'status' || sub === 'open') {
+    process.exit(await runSubcommand(sub, process.argv.slice(3)));
+  }
+
   const args = parseCliArgs(process.argv.slice(2));
 
   if (args.mode === 'version') {
@@ -265,6 +290,7 @@ async function main(): Promise<void> {
   const dashboard = new DashboardServer({
     engine,
     port: args.port,
+    sessionMode: args.mode === 'demo' ? 'demo' : 'live',
     ...(args.mode === 'demo'
       ? {
           onShutdownRequest: () => {
@@ -275,13 +301,56 @@ async function main(): Promise<void> {
         }
       : {}),
   });
-  const dashInfo = await dashboard.start();
+  let dashInfo;
+  try {
+    dashInfo = await dashboard.start();
+  } catch (err) {
+    // Several wrapped servers may be launched by one client: fall back to a free loopback port.
+    if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE' && args.port !== 0 && args.mode !== 'demo') {
+      dashboard.setPort(0);
+      dashInfo = await dashboard.start();
+    } else {
+      throw err;
+    }
+  }
 
   if (!args.quiet && !args.desktopIpc) {
-    process.stderr.write(`[CODEWRKS Trace] Dashboard (loopback): ${dashInfo.url}\n`);
+    // Only a human at a terminal gets the tokenised URL. When stderr is captured (an MCP client's log file),
+    // never write the session token: use `codewrks-trace open` for a single-use authenticated link instead.
+    if (process.stderr.isTTY) {
+      process.stderr.write(`[CODEWRKS Trace] Dashboard (loopback): ${dashInfo.url}\n`);
+    } else {
+      process.stderr.write(`[CODEWRKS Trace] Dashboard (loopback): http://127.0.0.1:${dashInfo.port}/ — run \`codewrks-trace open\` for an authenticated link\n`);
+    }
     process.stderr.write(
       `[CODEWRKS Trace] Mode: ${args.mode} | Payloads: ${args.capturePayloads ? 'opt-in (redacted)' : 'metadata-only'} | Context window: ${args.contextWindowTokens} tokens\n`,
     );
+  }
+
+  let registry: { close: () => void } = { close: () => {} };
+  if (args.mode !== 'demo') {
+    const label = args.name ?? (args.mode === 'http' ? 'http proxy' : path.basename(args.command ?? 'stdio'));
+    registry = await registerSession({
+      port: dashInfo.port,
+      mode: args.mode === 'http' ? 'http' : 'stdio',
+      label,
+      version: VERSION,
+      issueLaunchUrl: () => dashboard.issueLaunchUrl(60000),
+      status: () => {
+        const sm = engine.getSnapshot().summary;
+        return {
+          totalRequests: sm.totalRequests,
+          totalResponses: sm.totalResponses,
+          totalErrors: sm.totalErrors,
+          avgLatencyMs: sm.avgLatencyMs,
+          p95LatencyMs: sm.p95LatencyMs,
+          estimatedTotalTokens: sm.estimatedTotalTokens,
+          serverName: sm.serverName ?? null,
+          capturePayloads: sm.capturePayloads,
+        };
+      },
+    });
+    if (args.open) openInBrowser(dashboard.issueLaunchUrl(300000));
   }
 
   if (args.mode === 'demo') {
@@ -341,6 +410,7 @@ async function main(): Promise<void> {
       process.stderr.write(`[CODEWRKS Trace] HTTP proxy listening: ${proxyInfo.url} -> ${args.targetUrl}\n`);
     }
     const shutdown = async () => {
+      registry.close();
       await httpProxy.stop();
       await dashboard.stop();
       process.exit(0);
@@ -363,6 +433,7 @@ async function main(): Promise<void> {
     });
 
     const onSignal = async () => {
+      registry.close();
       await stdioProxy.stop();
       await dashboard.stop();
       process.exit(0);
@@ -371,6 +442,7 @@ async function main(): Promise<void> {
     process.on('SIGTERM', onSignal);
 
     const exitCode = await stdioProxy.start();
+    registry.close();
     await dashboard.stop();
     process.exit(exitCode);
   }

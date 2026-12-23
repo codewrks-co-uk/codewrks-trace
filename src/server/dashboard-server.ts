@@ -30,13 +30,16 @@ export interface DashboardServerOptions {
   uiDir?: string;
   token?: string;
   onShutdownRequest?: () => void;
+  /** 'demo' = synthetic data; 'live' = real wrapped MCP traffic */
+  sessionMode?: 'live' | 'demo';
 }
 
 export class DashboardServer {
   private readonly engine: ObservabilityEngine;
-  private readonly requestedPort: number;
+  private requestedPort: number;
   private readonly uiDir: string;
   private readonly onShutdownRequest: (() => void) | undefined;
+  private readonly sessionMode: 'live' | 'demo';
   readonly token: string;
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
@@ -72,6 +75,11 @@ export class DashboardServer {
     this.token = options.token ?? generateSessionToken();
     this.uiDir = options.uiDir ?? path.resolve(import.meta.dirname, '..', 'ui');
     this.onShutdownRequest = options.onShutdownRequest;
+    this.sessionMode = options.sessionMode ?? 'live';
+  }
+
+  setPort(port: number): void {
+    this.requestedPort = port;
   }
 
   getPort(): number {
@@ -176,6 +184,7 @@ export class DashboardServer {
     return {
       ...this.engine.getSnapshot(),
       canShutdown: Boolean(this.onShutdownRequest),
+      sessionMode: this.sessionMode,
     };
   }
 
