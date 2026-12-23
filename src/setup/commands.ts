@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { listSessions, openInBrowser, querySessionStatus, requestLaunchUrl, traceHome } from '../registry.js';
@@ -38,6 +39,8 @@ export interface ChangeRecord {
   format: ConfigFormat;
   openDashboard: boolean;
   originalEntry: Json;
+  /** Exact entry Trace wrote; undo refuses to overwrite it if the user changed it afterwards */
+  wrappedEntry?: Json;
   sha256Before: string;
   sha256After: string;
   restoredAt?: string;
@@ -47,10 +50,23 @@ export interface ChangeRecord {
 const sha256 = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest('hex');
 const backupsRoot = () => path.join(traceHome(), 'backups');
 
+/** Prefer a version-independent node path (e.g. /opt/homebrew/bin/node) over a versioned Cellar path that breaks on upgrade. */
+export function stableNodePath(): string {
+  try {
+    const real = fs.realpathSync(process.execPath);
+    for (const candidate of ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node']) {
+      if (fs.existsSync(candidate) && fs.realpathSync(candidate) === real) return candidate;
+    }
+  } catch {
+    // fall through
+  }
+  return process.execPath;
+}
+
 export function defaultLauncher(useNpx: boolean): Launcher {
   if (useNpx) return { command: 'npx', args: ['-y', '@codewrks/trace'] };
   const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli.js');
-  return { command: process.execPath, args: [cli] };
+  return { command: stableNodePath(), args: [cli] };
 }
 
 export function detectClients(): DetectedClient[] {
@@ -102,6 +118,7 @@ export interface Plan {
   envKeys: string[];
   newConfigText: string;
   originalEntry: Json;
+  wrappedEntry: Json;
   rawBefore: Buffer;
 }
 
@@ -133,6 +150,7 @@ export function planWrap(file: string, format: ConfigFormat, server: string, lau
     envKeys: info.envKeys,
     newConfigText: newText,
     originalEntry: JSON.parse(JSON.stringify(entry)) as Json,
+    wrappedEntry: JSON.parse(JSON.stringify(wrapped)) as Json,
     rawBefore,
   };
 }
@@ -166,6 +184,7 @@ export function applyPlan(p: Plan, def: { id: string; name: string }, open: bool
     format: p.format,
     openDashboard: open,
     originalEntry: p.originalEntry,
+    wrappedEntry: p.wrappedEntry,
     sha256Before: sha256(p.rawBefore),
     sha256After: sha256(p.newConfigText),
   };
@@ -197,18 +216,33 @@ function saveManifest(rec: ChangeRecord): void {
   fs.writeFileSync(path.join(backupsRoot(), rec.id, 'manifest.json'), JSON.stringify(rec, null, 2), { mode: 0o600 });
 }
 
-/** Restores the pre-Trace configuration. Byte-exact if the file is untouched since; otherwise restores only the one entry. */
-export function undoChange(rec: ChangeRecord): { mode: 'exact' | 'entry' } {
+/**
+ * Restores the pre-Trace configuration without ever silently discarding later user edits:
+ *  - file untouched since Trace changed it  -> byte-identical restore from the backup
+ *  - file edited elsewhere                  -> only the wrapped entry is restored, other edits kept
+ *  - the wrapped entry itself was edited    -> refuses (unless force); the current file is always snapshotted first
+ */
+export function undoChange(rec: ChangeRecord, opts: { force?: boolean } = {}): { mode: 'exact' | 'entry' } {
   if (rec.restoredAt) throw new Error(`Change ${rec.id} was already restored`);
   const current = fs.readFileSync(rec.file);
+  const dir = path.join(backupsRoot(), rec.id);
   let mode: 'exact' | 'entry';
   if (sha256(current) === rec.sha256After) {
-    writeAtomic(rec.file, fs.readFileSync(path.join(backupsRoot(), rec.id, 'config.bak')));
+    fs.writeFileSync(path.join(dir, `before-undo-${Date.now()}.bak`), current, { mode: 0o600 });
+    writeAtomic(rec.file, fs.readFileSync(path.join(dir, 'config.bak')));
     mode = 'exact';
   } else {
     const text = current.toString('utf8');
     const cfg = JSON.parse(text) as Json;
-    if (!getEntry(cfg, rec.format, rec.server)) throw new Error(`Server "${rec.server}" no longer exists in ${rec.file}; nothing restored`);
+    const now = getEntry(cfg, rec.format, rec.server);
+    if (!now) throw new Error(`Server "${rec.server}" no longer exists in ${rec.file}; nothing restored`);
+    if (!opts.force && (!rec.wrappedEntry || !isDeepStrictEqual(now, rec.wrappedEntry))) {
+      throw new Error(
+        `"${rec.server}" was edited after Trace connected it, so it was NOT restored and your edit is preserved. ` +
+          'Re-run with --force to replace it with the original entry (a copy of the current file is saved first).',
+      );
+    }
+    fs.writeFileSync(path.join(dir, `before-undo-${Date.now()}.bak`), current, { mode: 0o600 });
     setEntry(cfg, rec.format, rec.server, rec.originalEntry);
     writeAtomic(rec.file, JSON.stringify(cfg, null, detectIndent(text)) + (text.endsWith('\n') ? '\n' : ''));
     mode = 'entry';
@@ -252,7 +286,7 @@ function usage(): void {
       '  codewrks-trace setup                      Interactive: choose a client and MCP server to wrap',
       '  codewrks-trace setup --list [--json]      Show detected clients and servers (no changes)',
       '  codewrks-trace setup --client <id> --server <name> [--config <file>] [--open] [--use-npx] [--dry-run] [--yes]',
-      '  codewrks-trace undo [--id <id>] [--list] [--json]   Restore the original configuration (latest by default)',
+      '  codewrks-trace undo [--id <id>] [--list] [--force] [--json]   Restore the original configuration (latest by default)',
       '  codewrks-trace status [--json]            Live sessions with request count, latency and token estimate',
       '  codewrks-trace open [--pid <n>]           Open the authenticated dashboard of a live session',
       '',
@@ -380,7 +414,7 @@ async function undoCommand(argv: string[]): Promise<number> {
     return id ? 1 : 0;
   }
   try {
-    const { mode } = undoChange(target);
+    const { mode } = undoChange(target, { force: f.force === true });
     if (json) out(JSON.stringify({ restored: true, id: target.id, mode }));
     else out(`Restored ${target.clientName}/${target.server} (${mode === 'exact' ? 'byte-identical to the original file' : 'entry restored; other edits in the file were kept'}). Restart the client.`);
     return 0;

@@ -17,7 +17,7 @@ Keep `--capture-payloads` off unless you are actively debugging bodies. Environm
 
 | Client | Config file | Format evidence | Live traffic through Trace |
 | :--- | :--- | :--- | :--- |
-| Antigravity | `~/.gemini/antigravity/mcp_config.json` | File exists on the test Mac; `mcpServers` with `command`/`args`/`env` | Not tested live |
+| Antigravity | `~/.gemini/config/mcp_config.json` (active); `~/.gemini/antigravity/mcp_config.json` also detected | `mcpServers` with `command`/`args`/`env` | **Tested live** (read-only `list_pages` through a wrapped `chrome-devtools` server; restart/refresh of MCP servers required after changing config) |
 | OpenCode | `~/.config/opencode/opencode.json` | Verified on 2.4.4: top-level `mcp`, `type: local`, `command` array | **Tested** (isolated, disposable config) |
 | LM Studio | `~/.lmstudio/mcp.json` | File exists on the test Mac; `mcpServers` | **Tested** (isolated, stdio) |
 | Claude Desktop | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows `%APPDATA%\Claude\claude_desktop_config.json` | Vendor documentation | Not tested |

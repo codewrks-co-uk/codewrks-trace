@@ -6,6 +6,8 @@ Trace sits between an AI client (Antigravity, OpenCode, LM Studio, Cursor, Cline
 
 Maintained by **Luke Mawdsley trading as CODEWRKS Technologies** · [codewrks.co.uk](https://codewrks.co.uk) · MIT licence.
 
+> **Upgrading from 0.1.0?** 0.2.0 fixes a low-severity issue where the dashboard token could end up in MCP client logs. See [CW-TRACE-2026-001](docs/security/CW-TRACE-2026-001.md).
+>
 > **Status:** `0.2.0` source release. The npm package `@codewrks/trace` is **not published yet**; install from source or from the tarball (below).
 
 ---
@@ -138,7 +140,9 @@ Overview · Live Traffic · Token Inspector · Performance · Tools · Errors ·
 
 ![Overview](docs/screenshots/01-overview.png)
 
-Screenshots in `docs/screenshots` (01–09) were taken from the synthetic demo session.
+Screenshots 01–09 in `docs/screenshots` were taken from the synthetic demo session. Screenshots 12–15 show **real** Antigravity traffic (metadata-only).
+
+![Live traffic from Antigravity](docs/screenshots/13-live-traffic.png)
 
 ---
 
@@ -179,7 +183,8 @@ Protocol revisions and test evidence: [docs/PROTOCOL_SUPPORT.md](docs/PROTOCOL_S
 | :--- | :--- |
 | OpenCode 2.4.4, LM Studio | Real-client acceptance runs with disposable configurations (`tests/acceptance-realworld.mjs`) |
 | Any stdio client | Clean-install acceptance with a simulated client and synthetic MCP server (`npm run test:acceptance`) |
-| Antigravity, Cursor, Cline, Claude Desktop | Configuration format confirmed or documented; **not** run live. Please report results. |
+| Antigravity | **Tested live** (v0.2.0): one local server (`chrome-devtools`, read-only `list_pages`) connected via `setup`, observed through the desktop app and dashboard, then restored byte-for-byte. Negotiated MCP `2025-11-25`; Antigravity also sent a `server/discover` probe |
+| Cursor, Cline, Claude Desktop | Configuration format confirmed or documented; **not** run live. Please report results. |
 
 ## Development
 

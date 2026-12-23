@@ -61,6 +61,8 @@ test('Apply backs up, preserves other fields, and undo restores byte-identical o
   // backup directory is owner-only
   const backupDir = path.join(process.env.CODEWRKS_TRACE_HOME!, 'backups', rec.id);
   assert.equal(fs.statSync(backupDir).mode & 0o077, 0);
+  for (const f of fs.readdirSync(backupDir)) assert.equal(fs.statSync(path.join(backupDir, f)).mode & 0o077, 0, `${f} must be owner-only`);
+  assert.equal(fs.statSync(process.env.CODEWRKS_TRACE_HOME!).mode & 0o077, 0);
   const res = undoChange(rec);
   assert.equal(res.mode, 'exact');
   assert.equal(fs.readFileSync(file, 'utf8'), original);
@@ -180,4 +182,37 @@ test('Regression: captured stderr (MCP client log) never contains the dashboard 
   assert.match(err, /Dashboard \(loopback\)/);
   assert.doesNotMatch(err, /[0-9a-f]{64}/);
   assert.doesNotMatch(err, /token=/);
+});
+
+test('Undo never silently overwrites later user changes to the wrapped entry (and snapshots first)', () => {
+  const dir = sandbox();
+  const file = path.join(dir, 'mcp.json');
+  fs.writeFileSync(file, sampleMcpServers());
+  const rec = applyPlan(planWrap(file, 'mcpServers', 'files', defaultLauncher(false), false), { id: 'cursor', name: 'Cursor' }, false);
+  // user edits the wrapped entry itself afterwards
+  const edited = JSON.parse(fs.readFileSync(file, 'utf8'));
+  edited.mcpServers.files.args.push('--my-new-flag');
+  fs.writeFileSync(file, JSON.stringify(edited, null, 4));
+  const before = fs.readFileSync(file, 'utf8');
+  assert.throws(() => undoChange(rec), /edited after Trace connected it/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'file must be untouched by a refused undo');
+  assert.equal(listChanges()[0]!.restoredAt, undefined);
+  // explicit --force restores, and a snapshot of the edited file is kept (owner-only)
+  assert.equal(undoChange(rec, { force: true }).mode, 'entry');
+  const snaps = fs.readdirSync(path.join(process.env.CODEWRKS_TRACE_HOME!, 'backups', rec.id)).filter((n) => n.startsWith('before-undo-'));
+  assert.equal(snaps.length, 1);
+  const snapPath = path.join(process.env.CODEWRKS_TRACE_HOME!, 'backups', rec.id, snaps[0]!);
+  assert.match(fs.readFileSync(snapPath, 'utf8'), /--my-new-flag/);
+  assert.equal(fs.statSync(snapPath).mode & 0o077, 0);
+});
+
+test('Undo after the user deleted the server entry restores nothing and reports why', () => {
+  const dir = sandbox();
+  const file = path.join(dir, 'mcp.json');
+  fs.writeFileSync(file, sampleMcpServers());
+  const rec = applyPlan(planWrap(file, 'mcpServers', 'files', defaultLauncher(false), false), { id: 'cursor', name: 'Cursor' }, false);
+  const edited = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete edited.mcpServers.files;
+  fs.writeFileSync(file, JSON.stringify(edited));
+  assert.throws(() => undoChange(rec), /no longer exists/);
 });

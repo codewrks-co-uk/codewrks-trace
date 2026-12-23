@@ -27,7 +27,11 @@ export const CLIENTS: ClientDef[] = [
     id: 'antigravity',
     name: 'Antigravity',
     format: 'mcpServers',
-    candidatePaths: () => [path.join(home(), '.gemini', 'antigravity', 'mcp_config.json')],
+    // Both locations exist on current installs; `config/` is the one holding the user's active servers.
+    candidatePaths: () => [
+      path.join(home(), '.gemini', 'config', 'mcp_config.json'),
+      path.join(home(), '.gemini', 'antigravity', 'mcp_config.json'),
+    ],
   },
   {
     id: 'opencode',
