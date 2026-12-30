@@ -6,9 +6,9 @@ Trace sits between an AI client (Antigravity, OpenCode, LM Studio, Cursor, Cline
 
 Maintained by **Luke Mawdsley trading as CODEWRKS Technologies** · [codewrks.co.uk](https://codewrks.co.uk) · MIT licence.
 
-> **Upgrading from 0.1.0?** 0.2.0 fixes a low-severity issue where the dashboard token could end up in MCP client logs. See [CW-TRACE-2026-001](docs/security/CW-TRACE-2026-001.md).
+> **Upgrading from 0.1.0?** 0.2.0 fixes a low-severity issue where the dashboard token could end up in MCP client logs. See [CW-TRACE-2026-001](docs/security/CW-TRACE-2026-001.md) ([GHSA-2qqp-5mrm-ppp4](https://github.com/codewrks-co-uk/codewrks-trace/security/advisories/GHSA-2qqp-5mrm-ppp4)).
 >
-> **Status:** `0.2.0` source release. The npm package `@codewrks/trace` is **not published yet**; install from source or from the tarball (below).
+> **Published:** `@codewrks/trace@0.2.0` is live on [npm](https://www.npmjs.com/package/@codewrks/trace) and [GitHub Releases](https://github.com/codewrks-co-uk/codewrks-trace/releases/tag/v0.2.0).
 
 ---
 
@@ -30,7 +30,19 @@ Trace never intercepts unrelated network traffic and never modifies a client con
 
 You need **Node.js 20 or newer**.
 
-### 1. Install from source (works today)
+### 1. Install from npm (recommended)
+
+```bash
+# Run directly with npx (no global install needed)
+npx -y @codewrks/trace setup
+
+# Or install globally
+npm install -g @codewrks/trace
+codewrks-trace --version          # 0.2.0
+```
+
+<details>
+<summary>Alternative: install from source or release tarball</summary>
 
 ```bash
 git clone https://github.com/codewrks-co-uk/codewrks-trace.git
@@ -40,20 +52,20 @@ npm run build
 node dist/cli.js --version        # 0.2.0
 ```
 
-Or install the packaged tarball into any project (this is what the acceptance test does):
+Or install a downloaded tarball from [GitHub Releases](https://github.com/codewrks-co-uk/codewrks-trace/releases/tag/v0.2.0):
 
 ```bash
-npm pack                                   # builds first, creates codewrks-trace-0.2.0.tgz
-npm install ./codewrks-trace-0.2.0.tgz     # in a project of your choice
+shasum -a 256 -c codewrks-trace-0.2.0.tgz.sha256
+npm install ./codewrks-trace-0.2.0.tgz
 npx codewrks-trace --version
 ```
 
-*Once published to npm* this becomes `npx -y @codewrks/trace setup`. Until the owner confirms publication, treat npm instructions as unavailable.
+</details>
 
 ### 2. Connect one of your MCP servers
 
 ```bash
-node dist/cli.js setup        # or: npx codewrks-trace setup
+npx -y @codewrks/trace setup      # or: codewrks-trace setup
 ```
 
 The interactive command:
@@ -192,7 +204,7 @@ Protocol revisions and test evidence: [docs/PROTOCOL_SUPPORT.md](docs/PROTOCOL_S
 npm ci && npm run typecheck && npm run build && npm run test:unit && npm run test:acceptance
 ```
 
-Architecture: [docs/ADR-001-architecture.md](docs/ADR-001-architecture.md) · Changes: [CHANGELOG.md](CHANGELOG.md) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+Architecture: [docs/ADR-001-architecture.md](docs/ADR-001-architecture.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md) · Changes: [CHANGELOG.md](CHANGELOG.md) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Licence
 

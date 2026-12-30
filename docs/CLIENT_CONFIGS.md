@@ -2,7 +2,7 @@
 
 The easiest route is `codewrks-trace setup`, which previews, backs up and can undo each change. This page documents the underlying formats so you can edit by hand, and states what has actually been verified.
 
-> Until `@codewrks/trace` is published to npm, use the absolute path to the built CLI (`node /absolute/path/to/codewrks-trace/dist/cli.js …`) or an installed tarball. `npx -y @codewrks/trace` examples apply only after publication.
+> `@codewrks/trace@0.2.0` is published on npm (`npx -y @codewrks/trace …`). You can also use a local source build (`node /absolute/path/to/codewrks-trace/dist/cli.js …`) or a release tarball.
 
 ## Manual procedure (reversible)
 
